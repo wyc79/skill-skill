@@ -1,0 +1,15 @@
+Call: Q2 launch sync — 2026-04-08
+Attendees: Mei (PM), Daniel (eng), Rosa (design), Kwame (support)
+
+Mei: Okay, let's get going. Main thing today is whether we're still on track for the April 30 launch. Daniel, how's the payments integration?
+Daniel: Mostly there. The sandbox tests pass, but we still haven't done the production key rotation. I can do that by next Wednesday if security signs off.
+Mei: Who's talking to security?
+Daniel: I guess me. I'll ping them today.
+Rosa: On design side, the onboarding screens are final except the empty state. I keep going back and forth on the illustration. Honestly I think we should just ship text-only for launch and add the illustration later.
+Mei: I'm fine with that. Anyone object? ... No? Okay, text-only empty state for launch.
+Kwame: From support, we need the help-center articles before launch, otherwise we get flooded. I can draft them but I need screenshots of the final flow.
+Rosa: I can send screenshots Friday.
+Kwame: Then I'll have the articles drafted by the 20th.
+Mei: Great. Also, totally unrelated, but the office move is happening in May, so expect some chaos. Facilities will send details. Not our problem today.
+Daniel: One more thing, the analytics dashboard is still showing the old funnel. Not launch-blocking though.
+Mei: Let's leave that for after launch. Okay, I think we're good. Thanks everyone.

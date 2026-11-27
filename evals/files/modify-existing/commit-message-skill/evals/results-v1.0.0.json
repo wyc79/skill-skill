@@ -1,0 +1,15 @@
+{
+  "skill_name": "commit-message",
+  "skill_version": "v1.0.0",
+  "accepted": true,
+  "model": "claude-sonnet-5-5",
+  "runs_per_case": 3,
+  "results": {
+    "simple-fix":               {"with_skill_pass_rate": 1.0,  "without_skill_pass_rate": 0.58},
+    "new-feature-with-body":    {"with_skill_pass_rate": 0.89, "without_skill_pass_rate": 0.56},
+    "nothing-staged":           {"with_skill_pass_rate": 1.0,  "without_skill_pass_rate": 0.33},
+    "mixed-changes":            {"with_skill_pass_rate": 0.78, "without_skill_pass_rate": 0.22},
+    "negative-trigger-explain-git": {"with_skill_pass_rate": 1.0, "without_skill_pass_rate": null}
+  },
+  "notes": "without_skill_pass_rate is null for trigger cases: not applicable."
+}

@@ -1,0 +1,23 @@
+[
+  {"split": "dev", "should_trigger": true, "query": "I want to turn our team's PR review checklist into a Claude skill. Can you build it?"},
+  {"split": "dev", "should_trigger": true, "query": "My SKILL.md for generating changelogs keeps getting ignored by the agent. Figure out why and fix it."},
+  {"split": "dev", "should_trigger": true, "query": "Set up evals for the skill in ./pdf-forms so we can tell whether it actually helps."},
+  {"split": "dev", "should_trigger": true, "query": "I edited my commit-message skill; check whether the new version is better than the old one before I release it."},
+  {"split": "dev", "should_trigger": true, "query": "help me make a skill for my data cleaning workflow, I keep explaining the same steps to claude every time"},
+  {"split": "dev", "should_trigger": true, "query": "Users report my meeting-notes skill invents owners for action items. Turn that into a regression test and fix the skill."},
+  {"split": "holdout", "should_trigger": true, "query": "Write an agent skill that converts our Figma exports into React components."},
+  {"split": "holdout", "should_trigger": true, "query": "Is our sql-review skill still worth keeping now that we've upgraded to a newer model?"},
+  {"split": "holdout", "should_trigger": true, "query": "Benchmark my skill with and without it installed and tell me whether the extra tokens are worth it."},
+  {"split": "holdout", "should_trigger": true, "query": "Create a skill repo for our internal deployment runbook, with tests, that works in Codex and Claude Code."},
+
+  {"split": "dev", "should_trigger": false, "query": "Install the pdf skill from anthropics/skills for me."},
+  {"split": "dev", "should_trigger": false, "query": "Write unit tests for src/parser.py."},
+  {"split": "dev", "should_trigger": false, "query": "Evaluate my sentiment classifier's F1 on the test set and log the run to MLflow."},
+  {"split": "dev", "should_trigger": false, "query": "Improve this system prompt for our customer-support chatbot: 'You are a helpful assistant for Acme returns.'"},
+  {"split": "dev", "should_trigger": false, "query": "Set up promptfoo to compare two models on our summarization prompts."},
+  {"split": "dev", "should_trigger": false, "query": "Summarize this meeting transcript into action items: Ana will send the report Friday; Ben books the venue."},
+  {"split": "holdout", "should_trigger": false, "query": "What skills do I have installed right now?"},
+  {"split": "holdout", "should_trigger": false, "query": "Add a GitHub Actions workflow that runs pytest on every pull request."},
+  {"split": "holdout", "should_trigger": false, "query": "Write the skills section of a resume for a junior data scientist."},
+  {"split": "holdout", "should_trigger": false, "query": "Refactor utils.py to remove the duplicated date-parsing code."}
+]

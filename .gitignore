@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Agent session state
+.claude/
+
+# Raw evaluation output: transcripts, generated workspaces, local tracking stores.
+# Commit only summaries in evals/results/.
+evals/runs/
+mlruns/
+mlflow.db

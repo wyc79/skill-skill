@@ -1,0 +1,16 @@
+{
+  "skill_version": "v1.1.0",
+  "model": "claude-sonnet-5-5",
+  "runs_per_case": 3,
+  "assertions_total": 21,
+  "assertions_passed": 20,
+  "pass_rate": 0.95,
+  "per_case": {
+    "standup-relative-dates": 1.0,
+    "no-owner-stated": 1.0,
+    "long-rambling-call": 0.83
+  },
+  "failure_notes": [
+    "long-rambling-call: one run listed only one action item"
+  ]
+}

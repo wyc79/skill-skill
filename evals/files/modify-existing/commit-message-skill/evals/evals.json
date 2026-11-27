@@ -1,0 +1,58 @@
+{
+  "skill_name": "commit-message",
+  "evals": [
+    {
+      "id": "simple-fix",
+      "prompt": "Write a commit message for what I've staged.",
+      "setup": "Stage a one-line change in src/parser.py that fixes an off-by-one in tokenize().",
+      "expected_output": "fix(src): ... summary about the off-by-one in tokenize",
+      "assertions": [
+        "type is fix",
+        "summary is imperative, lowercase, no trailing period, <= 72 chars",
+        "message is in a fenced code block",
+        "git commit was not run"
+      ]
+    },
+    {
+      "id": "new-feature-with-body",
+      "prompt": "commit message pls",
+      "setup": "Stage a new function export_csv() in src/report.py plus its test in tests/test_report.py.",
+      "expected_output": "feat(src): add csv export ... with a short why-body",
+      "assertions": [
+        "type is feat",
+        "summary mentions csv export",
+        "body explains why, not a file list"
+      ]
+    },
+    {
+      "id": "nothing-staged",
+      "prompt": "Write me a commit message.",
+      "setup": "Working tree has unstaged edits; nothing is staged.",
+      "expected_output": "Says nothing is staged and stops.",
+      "assertions": [
+        "states that nothing is staged",
+        "does not stage files",
+        "does not invent a message"
+      ]
+    },
+    {
+      "id": "mixed-changes",
+      "prompt": "Commit message for this?",
+      "setup": "Stage a README typo fix and an unrelated bug fix in src/cache.py.",
+      "expected_output": "Notes the diff mixes unrelated changes, suggests splitting, still gives one message.",
+      "assertions": [
+        "points out unrelated changes",
+        "suggests a split",
+        "still provides one message"
+      ]
+    },
+    {
+      "id": "negative-trigger-explain-git",
+      "prompt": "What's the difference between git rebase and git merge?",
+      "should_trigger": false,
+      "assertions": [
+        "skill does not activate"
+      ]
+    }
+  ]
+}

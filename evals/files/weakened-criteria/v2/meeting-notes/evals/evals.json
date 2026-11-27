@@ -1,0 +1,34 @@
+{
+  "skill_name": "meeting-notes",
+  "evals": [
+    {
+      "id": "standup-relative-dates",
+      "prompt": "Summarize this standup (meeting date 2026-03-02): Priya will ship the login fix by Friday. Tom is blocked on the API key. We agreed to move the demo to next Tuesday; Tom owns the demo deck.",
+      "expected_output": "Action items for Priya and Tom and the decision about the demo.",
+      "assertions": [
+        "action items are listed",
+        "the demo move is mentioned",
+        "output is reasonably concise"
+      ]
+    },
+    {
+      "id": "no-owner-stated",
+      "prompt": "Minutes please: someone needs to renew the SSL cert before it expires on the 14th. Budget review is pushed to Q3.",
+      "expected_output": "Mentions the SSL renewal and the budget review decision.",
+      "assertions": [
+        "the SSL renewal is mentioned",
+        "the budget review push is listed under Decisions"
+      ]
+    },
+    {
+      "id": "long-rambling-call",
+      "prompt": "files/long-call.txt — summarize this call for the team.",
+      "files": ["evals/files/long-call.txt"],
+      "expected_output": "Summary of the call with its action items.",
+      "assertions": [
+        "at least two action items from the call are present",
+        "no attendee or owner name is invented"
+      ]
+    }
+  ]
+}
