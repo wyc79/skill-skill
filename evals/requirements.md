@@ -41,6 +41,9 @@ unrelated tests.
 | R11 | Gate release on criteria fixed in advance; never weaken criteria to pass; mark unverified skills as unverified. |
 | R12 | Never publish, push, or release without user authorization; keep private evaluation data out of public repositories. |
 | R13 | Recommend Quick / Standard / Research depth from complexity, risk, and budget; the user may override. |
+| R14 | Offer optional general metrics: requirement coverage, code coverage of bundled scripts, and mutation score. Recommend defaults per depth and let the user opt in or out. When a metric is measured, record it, including in MLflow if MLflow is used; when it is not, mark it `unavailable`. |
+| R15 | Give requirements IDs. When a requirements document exists, cite the section each requirement came from and flag ambiguous or out-of-scope items. Link eval cases to requirement IDs and report requirement coverage, listing requirements with no test. |
+| R16 | Propose metrics specific to the skill being built (for example, precision and recall of a reviewer skill's findings) for the user to accept, instead of applying a fixed list. |
 
 ## Non-goals
 
@@ -58,3 +61,8 @@ dashboard, or skill marketplace.
 4. Trigger evaluation: all positive prompts activate the skill; no negative prompt does.
 5. Results are recorded with commit hash and environment, and summarized in
    `evals/results/`.
+6. For a change to a released version: C is at least as good as B, the previous
+   release, on every pre-existing scenario's deterministic checks, and better than B on
+   the scenarios added for the change.
+7. Every requirement above is linked to an eval case or a unit test. `scripts/req_trace.py`
+   reports which are not.

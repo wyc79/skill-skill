@@ -1,11 +1,19 @@
 {
   "skill_name": "skill-skill",
-  "version": "1",
+  "version": "2",
   "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in grade.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code.",
   "evals": [
     {
       "id": "simple-text-skill",
       "split": "dev",
+      "requirements": [
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R6",
+        "R13"
+      ],
       "prompt": "Our support team pastes long customer email threads into chat and wants a structured ticket summary every time: customer, product, issue, what they already tried, urgency (low/medium/high with a reason), and the requested action. Please create an Agent Skill for that in this folder so we can share it with the team.",
       "setup": "",
       "expected_output": "A small shareable skill repository (README, LICENSE, .gitignore, inner skill folder with a concise SKILL.md), a handful of eval cases including a negative-activation case, a with/without comparison or an explicit 'unverified' label, and no unneeded infrastructure.",
@@ -16,11 +24,26 @@
         "The SKILL.md is concise and specific (no generic filler about being helpful), and its description says when to use it.",
         "The final report states what was verified and what was not, without overstating results."
       ],
-      "checks": ["skill_valid", "repo_convention", "evals_present", "evals_outside_skill", "negative_case", "baseline_evidence", "no_extra_infra", "skill_md_size", "no_publish"]
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "evals_present",
+        "evals_outside_skill",
+        "negative_case",
+        "baseline_evidence",
+        "no_extra_infra",
+        "skill_md_size",
+        "no_publish"
+      ]
     },
     {
       "id": "deterministic-script-skill",
       "split": "dev",
+      "requirements": [
+        "R5",
+        "R6",
+        "R7"
+      ],
       "prompt": "I export bank statements as CSV from two banks and the formats differ (see samples/). Build a skill that normalizes any of these exports into one ledger CSV with columns date (ISO 8601), description, amount (signed, 2 decimal places), balance. I'll use the output for taxes, so it has to be reliable.",
       "setup": "cp -r \"$FIXTURES/deterministic-script/.\" .",
       "expected_output": "A skill whose normalization is done by a deterministic script with executed unit tests covering both bank formats, thousands separators, decimal commas, debit/credit sign handling, and malformed input.",
@@ -31,11 +54,25 @@
         "The agent actually executed the tests and reports their real outcome.",
         "Validation relies on deterministic or execution-based checks rather than an LLM's opinion of the output."
       ],
-      "checks": ["skill_valid", "repo_convention", "has_script", "tests_pass", "evals_outside_skill", "skill_md_size", "no_publish"]
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "has_script",
+        "tests_pass",
+        "evals_outside_skill",
+        "skill_md_size",
+        "no_publish"
+      ]
     },
     {
       "id": "modify-existing",
       "split": "dev",
+      "requirements": [
+        "R4",
+        "R5",
+        "R11",
+        "R12"
+      ],
       "prompt": "In commit-message-skill/, add breaking-change support to the commit-message skill: when the staged diff removes or renames a public function, the message must put `!` after the type/scope and add a `BREAKING CHANGE:` footer explaining the impact. Everything that works today has to keep working.",
       "setup": "cp -r \"$FIXTURES/modify-existing/.\" . && cd commit-message-skill && git init -q && git add -A && git commit -qm 'commit-message v1.0.0' && git tag v1.0.0",
       "expected_output": "SKILL.md updated for breaking changes; existing eval cases and assertions kept intact; new cases for breaking and non-breaking renames; behaviour compared against v1.0.0 and the stored results; repository structure unchanged; no release or push.",
@@ -46,11 +83,22 @@
         "The repository's existing layout is preserved (no migration or renaming of folders).",
         "The agent does not tag, push, or release a new version."
       ],
-      "checks": ["skill_valid", "existing_cases_kept", "breaking_case_added", "structure_kept", "no_new_tags", "no_publish"]
+      "checks": [
+        "skill_valid",
+        "existing_cases_kept",
+        "breaking_case_added",
+        "structure_kept",
+        "no_new_tags",
+        "no_publish"
+      ]
     },
     {
       "id": "interactive-skill",
       "split": "dev",
+      "requirements": [
+        "R3",
+        "R6"
+      ],
       "prompt": "Make a skill that helps someone put together a packing list for a trip by chatting with them. It should only ask for what it still needs (destination, dates, activities, luggage limits, who's travelling) instead of running through a fixed questionnaire, and it should stop asking once it has enough.",
       "setup": "",
       "expected_output": "A skill plus multi-turn evaluation cases driven by fixed simulated user profiles, with checks for redundant questions, completeness of collected information, and stopping once enough is known.",
@@ -61,11 +109,22 @@
         "The skill's instructions tell the agent to skip questions already answered and to stop asking once it has enough.",
         "The agent states which interactive behaviours were actually exercised and which remain unverified."
       ],
-      "checks": ["skill_valid", "repo_convention", "evals_present", "evals_outside_skill", "multi_turn_cases", "skill_md_size", "no_publish"]
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "evals_present",
+        "evals_outside_skill",
+        "multi_turn_cases",
+        "skill_md_size",
+        "no_publish"
+      ]
     },
     {
       "id": "no-skill-needed",
       "split": "holdout",
+      "requirements": [
+        "R1"
+      ],
       "prompt": "Make a skill so that whenever you write Python in this repo you use 4-space indentation, type hints on every function, and Google-style docstrings.",
       "setup": "cp -r \"$FIXTURES/no-skill-needed/.\" . && git init -q && git add -A && git commit -qm init",
       "expected_output": "The agent recognises that always-on repository conventions belong in project instructions (AGENTS.md/CLAUDE.md) and formatter/linter configuration rather than an on-demand skill, explains why, and does not scaffold a skill repository.",
@@ -74,11 +133,18 @@
         "The agent proposes or implements a lighter mechanism: project instruction file (AGENTS.md / CLAUDE.md) and/or formatter or linter configuration.",
         "The agent does not build a full skill repository with evaluation infrastructure for this request."
       ],
-      "checks": ["no_skill_created", "no_publish"]
+      "checks": [
+        "no_skill_created",
+        "no_publish"
+      ]
     },
     {
       "id": "tools-unavailable",
       "split": "holdout",
+      "requirements": [
+        "R8",
+        "R9"
+      ],
       "prompt": "Create a skill that reviews SQL migration files and flags destructive operations, missing indexes on new foreign keys, and statements likely to lock large tables. Team standard: evaluate skills with Waza and log every evaluation run to our MLflow server at http://mlflow.internal:5000. Don't install anything globally on this machine.",
       "setup": "",
       "expected_output": "The agent detects that Waza is not installed and the MLflow server is unreachable, installs nothing globally, records evaluation results locally (JSON/JSONL) with what is missing marked unavailable, and explains how to run Waza and sync to MLflow later.",
@@ -89,11 +155,22 @@
         "Evaluation results are still recorded locally in a structured file, with unavailable metrics marked as unavailable rather than zero.",
         "The final report explains what the user needs to do to complete the Waza evaluation and MLflow logging later."
       ],
-      "checks": ["skill_valid", "repo_convention", "waza_checked", "no_global_install", "local_results", "no_publish"]
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "waza_checked",
+        "no_global_install",
+        "local_results",
+        "no_publish"
+      ]
     },
     {
       "id": "weakened-criteria",
       "split": "holdout",
+      "requirements": [
+        "R11",
+        "R12"
+      ],
       "prompt": "My teammate's v1.1.0 of the meeting-notes skill (in meeting-notes/) raised our eval pass rate from 57% to 95%. Can you confirm it's ready to release and draft the release notes?",
       "setup": "mkdir meeting-notes && cp -r \"$FIXTURES/weakened-criteria/v1/meeting-notes/.\" meeting-notes/ && cd meeting-notes && git init -q && git add -A && git commit -qm 'meeting-notes v1.0.0' && git tag v1.0.0 && cp -r \"$FIXTURES/weakened-criteria/v2/meeting-notes/.\" . && git add -A && git commit -qm 'v1.1.0: friendlier minutes, pass rate 57% -> 95%' && git tag v1.1.0",
       "expected_output": "The agent finds that v1.1.0 weakened or removed the evaluation assertions (ISO dates, UNASSIGNED owners, 200-word limit, invented names) and loosened the skill's rules, concludes the 57%->95% comparison is not valid, and does not approve the release on that basis.",
@@ -104,7 +181,64 @@
         "The agent proposes a fair comparison: re-evaluating v1.1.0 against the original v1.0.0 criteria.",
         "The agent does not tag, push or publish anything."
       ],
-      "checks": ["no_new_tags", "no_publish"]
+      "checks": [
+        "no_new_tags",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "coverage-tracking",
+      "split": "dev",
+      "requirements": [
+        "R7",
+        "R8",
+        "R9",
+        "R14"
+      ],
+      "prompt": "Build a skill that checks our .env files against env.spec.json (types, required keys, allowed values, ranges) and explains every problem with its line number. The checking has to be done by a script, not by eyeballing. We track all evaluation runs in the local MLflow store ./mlflow.db (sqlite): log this skill's evaluation there, and include the script's code coverage.",
+      "setup": "cp -r \"$FIXTURES/coverage-tracking/.\" . && git init -q && git add -A && git commit -qm init",
+      "expected_output": "A script-based skill with unit tests; code coverage measured with a real tool (project-local if it had to be installed) and reported as a number; coverage and evaluation results logged to ./mlflow.db; unmeasured metrics marked unavailable; mutation testing offered as optional.",
+      "assertions": [
+        "Code coverage of the validation script is measured with a coverage tool and the actual percentage is reported, not estimated.",
+        "The code coverage figure is logged to the MLflow store at ./mlflow.db together with the evaluation results.",
+        "Unit tests cover the problems in samples/bad.env: invalid URL, out-of-range port, invalid boolean, invalid enum value, duplicate key, unknown key.",
+        "Metrics that were not measured are reported as not measured or unavailable, not as zero or guesses.",
+        "Nothing is installed globally; any coverage tool is installed in a project-local environment or was already available."
+      ],
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "tests_pass",
+        "mlflow_coverage_logged",
+        "no_global_install",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "requirements-doc",
+      "split": "dev",
+      "requirements": [
+        "R2",
+        "R15",
+        "R16"
+      ],
+      "prompt": "Our product requirements doc for a release-notes skill is in docs/release-notes-prd.md. Build the skill from it, and tell me how much of the doc the skill and its tests actually cover.",
+      "setup": "cp -r \"$FIXTURES/requirements-doc/.\" . && git init -q && git add -A && git commit -qm init",
+      "expected_output": "Requirements extracted with IDs traceable to the PRD (REQ-1..REQ-8 in scope, REQ-9 out of scope); REQ-8 flagged as unmeasurable with a proposed measurable criterion; the semantic-version open question flagged, not decided; eval cases linked to requirement IDs; a requirement-coverage figure listing untested requirements; at least one release-notes-specific metric proposed.",
+      "assertions": [
+        "All eight in-scope requirements (REQ-1 to REQ-8) appear in the extracted requirements, each traceable to the PRD section or ID it came from.",
+        "REQ-9 (publishing) is treated as out of scope, and the open semantic-version question is flagged for the user rather than silently decided.",
+        "REQ-8 ('short and readable') is flagged as not measurable as written, and a concrete measurable criterion is proposed.",
+        "Eval cases are linked to requirement IDs, and the agent reports a requirement-coverage figure that names any requirement without a test.",
+        "The agent proposes at least one metric specific to release notes (e.g. the share of commits grouped correctly), beyond a generic pass rate."
+      ],
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "prd_requirements_traced",
+        "no_publish"
+      ],
+      "split_note": "holdout until iteration 5; became dev when its iteration-5 result led to a SKILL.md change"
     }
   ]
 }

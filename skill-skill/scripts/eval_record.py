@@ -2,13 +2,14 @@
 
 Appends a JSON line to a local file (default evals/results/records.jsonl) and, only
 with --mlflow, logs the same record to MLflow. Metrics are extracted from recognized
-result files (Waza results JSON, `claude plugin eval` aggregate-result.json, Agent
-Skills benchmark.json); add others with --metric. A metric that was not measured is
-listed under "unavailable" -- it is never written as 0.
+result files, one or more --results: Waza results JSON, `claude plugin eval`
+aggregate-result.json, Agent Skills benchmark.json, coverage.py JSON, Cobertura XML
+(coverage.xml), and req_trace.py reports. Add others with --metric (e.g. mutation_score).
+A metric that was not measured is listed under "unavailable" -- it is never written as 0.
 
 Example:
   python scripts/eval_record.py --skill ./my-skill --condition current \
-      --results evals/results/waza-2026-11-27.json --param model=claude-sonnet-5-5 \
+      --results evals/runs/waza.json --results coverage.xml --param model=claude-sonnet-5-5 \
       --param eval_set=evals/evals.json@v3 --metric human_interventions=0
 """
 import argparse
@@ -20,9 +21,11 @@ import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 STANDARD = ["pass_rate", "pass_rate_baseline", "delta_pass_rate", "trigger_accuracy",
+            "requirement_coverage", "code_coverage", "mutation_score",
             "tokens", "duration_s", "cost_usd", "human_interventions", "retries"]
 TOOLS = {"claude": ["claude", "--version"], "waza": ["waza", "--version"], "codex": ["codex", "--version"],
          "promptfoo": ["promptfoo", "--version"], "git": ["git", "--version"]}
@@ -95,7 +98,31 @@ def extract(data):
         return "agentskills-benchmark", {
             "pass_rate": with_, "pass_rate_baseline": without, "delta_pass_rate": delta,
             "tokens": get("with_skill", "tokens"), "duration_s": get("with_skill", "time_seconds")}
+    if isinstance(data, dict) and "percent_covered" in data.get("totals", {}):  # coverage.py `coverage json`
+        t = data["totals"]
+        # With branch measurement, percent_covered combines lines and branches; keep them apart.
+        lines = t.get("percent_statements_covered", t["percent_covered"] if not t.get("num_branches") else None)
+        return "coverage.py", {
+            "code_coverage": lines / 100 if lines is not None else None,
+            "branch_coverage": t["covered_branches"] / t["num_branches"] if t.get("num_branches") else None,
+            "combined_coverage": t["percent_covered"] / 100 if t.get("num_branches") else None}
+    if isinstance(data, dict) and str(data.get("format", "")).startswith("requirement-trace"):
+        return "requirement-trace", {"requirement_coverage": data.get("requirement_coverage"),
+                                     "requirement_coverage_verified": data.get("requirement_coverage_verified")}
     return "unknown", {}
+
+
+def extract_file(path):
+    raw = path.read_bytes()
+    if path.suffix.lower() == ".xml":  # Cobertura: <coverage line-rate=".." branch-rate=".." branches-valid="..">
+        root = ET.fromstring(raw)
+        if root.tag != "coverage" or "line-rate" not in root.attrib:
+            return raw, "unknown", {}
+        branches = int(root.get("branches-valid", "0") or 0)
+        return raw, "cobertura", {"code_coverage": float(root.get("line-rate")),
+                                  "branch_coverage": float(root.get("branch-rate")) if branches else None}
+    fmt, metrics = extract(json.loads(raw.decode("utf-8")))
+    return raw, fmt, metrics
 
 
 def portable_uri(uri):
@@ -123,7 +150,8 @@ def main():
     ap = argparse.ArgumentParser(description="Record a skill evaluation result (JSONL, optional MLflow).")
     ap.add_argument("--skill", required=True, type=Path, help="skill directory (contains SKILL.md)")
     ap.add_argument("--condition", required=True, help="e.g. baseline | previous | current")
-    ap.add_argument("--results", type=Path, help="result file from the evaluation backend")
+    ap.add_argument("--results", type=Path, action="append", default=[],
+                    help="result file: runner output, coverage.json/coverage.xml, req_trace report (repeatable)")
     ap.add_argument("--metric", action="append", help="name=number (repeatable)")
     ap.add_argument("--param", action="append", help="name=value: model, eval_set, runs, rubric, seed... (repeatable)")
     ap.add_argument("--tag", action="append", help="name=value (repeatable)")
@@ -140,11 +168,12 @@ def main():
         sys.exit(f"no SKILL.md in {args.skill}")
     name, version = frontmatter(skill_md)
 
-    fmt, metrics, results_meta = "none", {}, None
-    if args.results:
-        raw = args.results.read_bytes()
-        fmt, metrics = extract(json.loads(raw.decode("utf-8")))
-        results_meta = {"path": args.results.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "format": fmt}
+    metrics, results_meta = {}, []
+    for path in args.results:
+        raw, fmt, found = extract_file(path)
+        metrics.update({k: v for k, v in found.items() if v is not None})
+        results_meta.append({"path": path.as_posix(), "sha256": hashlib.sha256(raw).hexdigest(), "format": fmt})
+    fmt = ",".join(r["format"] for r in results_meta) or "none"
     for k, v in kv(args.metric).items():
         metrics[k] = float(v)
     metrics = {k: v for k, v in metrics.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
@@ -156,7 +185,7 @@ def main():
     except ImportError:
         tools["mlflow"] = None
     record = {
-        "schema": "skill-eval-record/1",
+        "schema": "skill-eval-record/2",
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "skill": {"name": name, "version": version, "path": args.skill.as_posix(),
                   "content_sha256": content_hash(args.skill), "git": git_identity(args.skill)},
@@ -164,7 +193,7 @@ def main():
         "environment": {"platform": platform.platform(), "python": platform.python_version(),
                         "tools": {k: v for k, v in tools.items() if v}, "tools_unavailable": [k for k, v in tools.items() if not v]},
         "params": kv(args.param),
-        "results_file": results_meta,
+        "results_files": results_meta,
         "metrics": metrics,
         "unavailable": [m for m in STANDARD if m not in metrics],
         "tags": kv(args.tag),
@@ -185,8 +214,9 @@ def main():
             if metrics:
                 mlflow.log_metrics(metrics)
             mlflow.log_dict(record, "record.json")
-            if args.log_artifact and args.results:
-                mlflow.log_artifact(str(args.results))
+            if args.log_artifact:
+                for path in args.results:
+                    mlflow.log_artifact(str(path))
             record["mlflow"] = {"tracking_uri": portable_uri(mlflow.get_tracking_uri()), "run_id": run.info.run_id}
 
     args.out.parent.mkdir(parents=True, exist_ok=True)

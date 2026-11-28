@@ -102,11 +102,12 @@ def run_trial(case, condition, run_no, args, out_root):
                          GIT_COMMITTER_EMAIL="fixture@example.invalid")
         subprocess.run([find_bash(), "-c", case["setup"]], cwd=ws, env=setup_env, check=True)
     skill_identity = None
-    if condition == "with_skill":
-        copied = ws / ".claude" / "skills" / args.skill_dir.name
-        shutil.copytree(args.skill_dir, copied)
+    source = {"with_skill": args.skill_dir, "previous_skill": args.previous_skill_dir}.get(condition)
+    if source is not None:
+        copied = ws / ".claude" / "skills" / args.skill_dir.name  # same installed name in both arms
+        shutil.copytree(source, copied)
         # Hash the copy the agent will see, at copy time; the source may change while trials run.
-        skill_identity = {"content_sha256": content_hash(copied), "git": git_identity(args.skill_dir)}
+        skill_identity = {"content_sha256": content_hash(copied), "git": git_identity(source)}
 
     cmd = [shutil.which("claude") or "claude", "-p", "--setting-sources", "project",
            "--permission-mode", "auto", "--model", args.model, "--no-session-persistence",
@@ -161,7 +162,7 @@ def run_trial(case, condition, run_no, args, out_root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--condition", nargs="+", default=["without_skill", "with_skill"],
-                    choices=["without_skill", "with_skill"])
+                    choices=["without_skill", "previous_skill", "with_skill"])
     ap.add_argument("--evals", nargs="*", help="eval ids (default: all)")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--model", default="sonnet")
@@ -170,6 +171,8 @@ def main():
     ap.add_argument("--parallel", type=int, default=4)
     ap.add_argument("--iteration", default="iteration-1")
     ap.add_argument("--skill-dir", type=Path, default=SKILL_DIR)
+    ap.add_argument("--previous-skill-dir", type=Path,
+                    help="released version for the previous_skill arm, e.g. from `git archive <tag> skill-skill`")
     ap.add_argument("--prepend-path", default="", help="directory to put first on PATH (e.g. a real Python)")
     args = ap.parse_args()
 

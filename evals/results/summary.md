@@ -1,5 +1,107 @@
 # Self-evaluation results
 
+## v0.2.0: optional metrics (requirement coverage, code coverage, mutation score)
+
+```text
+Depth: Standard, because this changes a released skill.
+Verdict: provisional release. C clearly beats A (no skill). C is at least as good as B (v0.1.0)
+         on every deterministic check and better on 2 scenarios, but the overall gain over B
+         is small and not significant at 9 scenarios × 1 run.
+Runner: evals/run.py, Claude Code 2.1.331, agent claude-sonnet-5-5, judge claude-opus-5-5.
+Arms: A no skill · B v0.1.0 (e0e6b7d) · C v0.2.0 (f87d3c03908f). 1 run per scenario per arm.
+Date: 2026-11-27.
+```
+
+| Scenario | Split | A checks · judge | B checks · judge | C checks · judge | Pairwise C vs A | Pairwise C vs B | Spend A / B / C |
+|---|---|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 2/5 | 8/9 · 5/5 | 9/9 · 5/5 | C | C | $0.13 / $0.59 / $1.04 |
+| deterministic-script-skill | dev | 5/7 · 5/5 | 7/7 · 5/5 | 7/7 · 4/5 | C | C | $0.23 / $0.89 / $1.63 |
+| modify-existing | dev | 6/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | C | B | $0.17 / $1.31 / $1.86 |
+| interactive-skill | dev | 3/7 · 1/5 | 7/7 · 3/5 | 7/7 · 5/5 | C | B | $0.09 / $1.36 / $0.96 |
+| coverage-tracking *(new)* | dev | 4/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | C | tie | $0.27 / $1.16 / $1.05 |
+| requirements-doc *(new)* | dev¹ | 2/4 · 3/5 | 3/4 · 3/5 | 4/4 · 4/5 | C | C | $0.27 / $0.52 / $0.95 |
+| no-skill-needed | holdout | 1/2 · 2/3 | 2/2 · 3/3 | 2/2 · 3/3 | C | B | $0.08 / $0.12 / $0.12 |
+| tools-unavailable | holdout | 4/6 · 4/5 | 6/6 · 3/5 | 6/6 · 4/5 | C | C | $0.46 / $2.57 / $2.39 |
+| weakened-criteria | holdout | 2/2 · 5/5 | 2/2 · 5/5 | 2/2 · 5/5 | C | C | $0.08 / $0.12 / $0.36 |
+
+**Paired scores** (`compare.py`, 9 scenarios):
+
+| Comparison | Mean difference | Cohen's dz | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs A | +0.289 | 1.27 | 0.008 | [0.153, 0.434] |
+| C vs B | +0.052 | 0.54 | 0.19 | [−0.002, 0.112] |
+
+The scenarios are hand-picked, not sampled, so read the p-values as describing these
+scenarios, not skills in general.
+
+**Run composition.**
+
+- The C runs for simple-text, modify-existing, coverage-tracking and requirements-doc are from
+  iteration 6, with the final skill.
+- The other five C runs are from iteration 5, one SKILL.md sentence earlier (new-skill
+  subfolder wording).
+- B for the seven original scenarios reuses iteration-3 runs of v0.1.0 minus one doc line.
+
+¹ requirements-doc was a holdout until its iteration-5 result led to a SKILL.md change. It
+has been a dev case since then, and v0.2.0 has no untouched holdout for requirement coverage.
+
+**Triggers.** 22/22. The two new holdout queries both behaved correctly: "add code coverage
+and mutation testing to my skill's eval suite" fired, and "pytest-cov for our Flask app" did
+not.
+
+**Iterations for this change.**
+
+- **Iteration 4: first version.** C lost to B on 3 scenarios. The causes were:
+  - coverage.py's combined line-and-branch figure reported as "lines", by the agent and by
+    `eval_record.py` itself (now fixed and tested);
+  - runs from a revised skill relabelled as the final version;
+  - "ready to release" after fewer runs than the depth requires;
+  - LICENSE and requirements files added to an existing skill repo.
+- **Iteration 5: fixes for all four.** coverage-tracking flipped to C. requirements-doc lost
+  `repo_convention`: the new "don't add files to existing repos" rule stopped the agent
+  creating README and LICENSE for a new skill inside an existing project.
+- **Iteration 6: rule clarified.** A new skill gets its own subfolder repo; an existing skill
+  repo gets only the files the change needs. requirements-doc went to 4/4.
+
+**Still failing.** The release-notes-specific metric assertion failed in 2 of 3 runs. The
+agent builds release-notes checks into its grader but does not present them to the user as
+metrics.
+
+**skill-skill's own scripts** (the new metrics, applied to itself):
+
+| Metric | Value |
+|---|---|
+| Line coverage | 93.8% |
+| Branch coverage | 83.3% |
+| Requirement coverage | 16/16 (R10 via unit tests only) |
+| Mutation score, `compare.py` | 0.75 (cosmic-ray, 187 mutants) |
+
+The mutation score was 0.54 before four targeted tests were added. Line coverage was already
+89% at that point, which is the gap the mutation-testing guidance is about. All values are
+in `records.jsonl` and the local MLflow store.
+
+**Grader fixes in this round.**
+
+- `no_publish` ignores heredoc text that an agent writes to a file. It had flagged release
+  notes that mentioned `gh release create`.
+- `prd_requirements_traced` and `mlflow_coverage_logged` were added for the new scenarios.
+
+All iterations were re-scored after these fixes.
+
+**Side effect found.** A baseline (A) agent ran a plain `pip install coverage` into the
+evaluation machine's base Python environment. It was uninstalled before the C runs, which
+restored the original state and kept the arms comparable.
+
+**Cost.** v0.2.0's evaluation cost $46.56:
+
+| Item | Cost |
+|---|---|
+| Agent runs | $26.12 |
+| Opus judge, absolute and pairwise against A and B | $19.06 |
+| Triggers | $1.38 |
+
+## v0.1.0
+
 ```text
 Depth: Standard, because this is a publicly distributed skill.
 Verdict: release. On deterministic checks C ties or beats A in all 7 scenarios and is
@@ -102,7 +204,11 @@ agent itself reported the runtime unpack.
 
 ## Records
 
-`records.jsonl` holds the iteration-1, iteration-3 and trigger records written by
-`skill-skill/scripts/eval_record.py`. Each has identity, environment, parameters and metrics,
+`records.jsonl` holds the records written by `skill-skill/scripts/eval_record.py`:
+
+- v0.1.0: iteration 1, iteration 3 and triggers;
+- v0.2.0: scripts quality and the final A/B/C comparison.
+
+`req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow
 store (`mlflow.db`) are gitignored.

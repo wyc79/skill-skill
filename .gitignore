@@ -12,3 +12,9 @@ __pycache__/
 evals/runs/
 mlruns/
 mlflow.db
+
+# Coverage and mutation-testing data
+.coverage
+.coverage.*
+coverage.xml
+session.sqlite

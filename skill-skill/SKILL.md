@@ -4,7 +4,7 @@ description: Builds, evaluates and maintains Agent Skills test-first. Use when c
 license: MIT
 compatibility: Any Agent Skills runtime. Scripts need Python 3.9+; SciPy and MLflow are optional. Uses Waza, Claude Code, Promptfoo or skills-ref when present.
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # skill-skill
@@ -20,8 +20,8 @@ The work is finished when each item exists, or is explicitly marked *not applica
 
 1. **Necessity verdict** — why a skill, rather than the model alone, an existing skill or
    tool, or project instructions (Step 1).
-2. **Spec** — activation and non-activation conditions, inputs and outputs, constraints,
-   measurable acceptance criteria (Step 2).
+2. **Spec** — requirements with IDs, activation and non-activation conditions, inputs and
+   outputs, constraints, measurable acceptance criteria, and the chosen metrics (Steps 0, 2).
 3. **Eval cases, written before the skill** — `evals/evals.json`, plus
    `evals/trigger_queries.json` (Step 3).
 4. **Baseline result** — the same cases run without the skill, and against the previous
@@ -40,6 +40,15 @@ The work is finished when each item exists, or is explicitly marked *not applica
 
 State the depth and a one-line reason. The user may override it, and a stated budget
 caps the number of runs. Never turn a simple SKILL.md into an infrastructure project.
+
+**Pick the metrics with the user.** Pass rate per arm, trigger accuracy, cost and time are
+always measured. Then offer the optional menu: **requirement coverage**, **code coverage**
+of bundled scripts, and **mutation score**. Use the defaults per depth in
+[references/metrics.md](references/metrics.md). Propose one to three **skill-specific**
+metrics as well, saying how each would be measured: precision and recall of a reviewer's
+findings, or the share of commits grouped correctly in release notes. The user switches
+items on or off. If they cannot be asked, use the defaults and say so. A metric that is
+not run is reported as not measured.
 
 ## Step 1 — Is a skill the right tool?
 
@@ -62,12 +71,17 @@ acceptance criteria phrased as checks that can fail ("every action item names ex
 owner from the transcript", not "good summaries"). Quick: a "Scope" section in the
 README. Standard and Research: `evals/requirements.md`.
 
+Give every requirement an ID (`R1`, or the source's own `REQ-3`). If the requirements come
+from a document, cite the section each came from and put excluded items under an "Out of
+scope" heading. Flag anything that cannot be tested as written ("short and readable") and
+propose a measurable version. List open questions instead of deciding them.
+
 ## Step 3 — Write the evals first
 
 - Put them in `evals/` at the repository root, **outside** the skill folder. Installers such
   as `npx skills add` copy the whole skill folder, so anything inside it ships to every user.
-- Use the Agent Skills format, plus a `split` field:
-  `{"skill_name": "...", "evals": [{"id", "prompt", "files", "expected_output", "assertions", "split"}]}`.
+- Use the Agent Skills format, plus `split` and the requirement IDs each case checks:
+  `{"skill_name": "...", "evals": [{"id", "prompt", "files", "expected_output", "assertions", "split", "requirements": ["R1"]}]}`.
 - Cover normal use, edge cases, invalid or incomplete input, explicit user constraints, and
   known failure modes.
 - If the skill holds a conversation (asks questions, gathers information), single-reply
@@ -105,14 +119,16 @@ directory) are fine.
 
 Exact commands, file formats and known failures are in
 [references/backends.md](references/backends.md). Save every arm's raw outputs under
-`evals/runs/<iteration>/<case>/<arm>/`, gitignored, so the comparison can be re-read. If
-the baseline already meets the acceptance criteria, go back to Step 1.
+`evals/runs/<iteration>/<case>/<arm>/`, gitignored, so the comparison can be re-read.
+Save them verbatim, as the agent produced them: not summaries, and never written by you
+on the arm's behalf. If the baseline already meets the acceptance criteria, go back to
+Step 1.
 
 ## Step 5 — Write the skill
 
 ```text
 <repo>/                     # one repo per skill or per family of related skills
-├── README.md  LICENSE  .gitignore   # all three; LICENSE is MIT unless the user names another
+├── README.md  LICENSE  .gitignore   # new repos: all three; MIT unless the user names another
 ├── <skill-name>/           # the installable unit; add more sibling folders for a family
 │   ├── SKILL.md
 │   ├── references/         # only if needed: detail loaded on demand, one level deep
@@ -132,8 +148,11 @@ the baseline already meets the acceptance criteria, go back to Step 1.
 - Every bundled script gets unit tests that live outside the skill folder (`tests/`) and
   are run before you report. When a skill is mostly a script, those tests are the main
   evidence. Agent runs then only check that the agent calls the script correctly.
-- Existing repositories keep their layout. Never migrate, merge or move projects without
-  explicit authorization.
+- A new skill always gets the layout above. Inside an existing project, put that layout in
+  a new subfolder (`<skill-name>-skill/`) instead of adding files to the project root.
+- Changing an existing skill repository keeps its layout. Add only the files the change
+  needs. A missing LICENSE, requirements file or trigger set is something to suggest, not
+  to add unasked. Never migrate, merge or move projects without explicit authorization.
 - Validate with `skills-ref validate <skill-dir>` or `waza check <skill-dir>` (setup in
   backends.md). If neither is available, check the rules above by hand and say so.
 
@@ -164,19 +183,30 @@ Use the cheapest reliable check first:
 5. human review for subjective or ambiguous cases.
 
 For coding skills, compile, run and test the output; never score proxies like comment
-density. Report regressions by type: **skill** (behaviour), **artifact** (output quality),
-**trigger** (activation), **integration** (conflicts with other installed skills).
+density. Code coverage and mutation score, when chosen, say how strong the tests of
+bundled scripts are. They do not prove the code correct. A file can show 89% line
+coverage while its tests miss half of its injected bugs. Report regressions by type:
+**skill** (behaviour), **artifact** (output quality), **trigger** (activation),
+**integration** (conflicts with other installed skills).
 
 ## Step 8 — Record
 
 ```bash
+python scripts/req_trace.py --requirements evals/requirements.md --evals evals/evals.json \
+  --tests "tests/*.py" --out evals/results/req-trace.json          # if requirement coverage is on
 python scripts/eval_record.py --skill <skill-dir> --condition current \
-  --results <backend result file> --param model=<model id> --param eval_set=evals/evals.json@<commit>
+  --results <backend result file> --results evals/results/req-trace.json --results coverage.xml \
+  --param model=<model id> --param eval_set=evals/evals.json@<commit>
 ```
 
 This appends identity (name, version, commit, dirty flag, content hash), environment, the
-parameters and the metrics to `evals/results/records.jsonl`. It reads Waza, `claude plugin
-eval` and `benchmark.json` results; pass any other metric with `--metric name=value`.
+parameters and the metrics to `evals/results/records.jsonl`. It reads the result files of
+Waza, `claude plugin eval` and `benchmark.json`; coverage.py JSON; Cobertura XML; and
+`req_trace.py` reports. Pass any other metric, such as `mutation_score`, with
+`--metric name=value`.
+Record each run as soon as it finishes, under the version and content hash that actually
+ran. If you revise the skill mid-evaluation, earlier runs keep their old label; re-run
+them, or report them as a separate version. Never relabel them as the final version.
 Metrics that were not measured are listed as `unavailable`, never written as 0. Add
 `--mlflow` only when the user wants MLflow tracking. `--log-artifact` uploads raw results,
 which may contain private data, so it needs the user's consent. Never fabricate a number.
@@ -197,7 +227,9 @@ Fix the criteria before looking at results. Recommend release only if all of the
 critical requirements pass; required deterministic tests pass; no unacceptable regression
 against B; C beats A by a margin that matters, or does something A cannot; positive
 triggers fire and negatives do not; user constraints hold; dependencies and permissions
-are documented; and results are traceable to a commit.
+are documented; and results are traceable to a commit. If fewer runs were made than the
+depth requires, the verdict is at most **provisional**, and the report says which runs
+are still owed.
 
 Judge cost by **total task cost**: model spend, time, retries, human corrections and
 failure risk, not tokens alone. A skill that spends more tokens but removes rework can
@@ -227,10 +259,12 @@ the skill **unverified** and list exactly what was not run.
 
 ```text
 Depth: <Quick|Standard|Research> — <reason>
-Verdict: <release | revise | not needed | unverified> — <one line>
+Verdict: <release | provisional | revise | not needed | unverified> — <one line>
 Runner: <backend + version>, model <id>, runs per case <n>
 | Case | Split | A no skill | B previous | C current | Checked by |
 Cost (A → C): tokens, time, $   ("n/a" when not measured, never 0)
+Metrics: requirement coverage <x/y, untested IDs> · code coverage <%> · mutation score <%>
+         · <skill-specific> — each "not measured" if switched off
 Not verified: <everything that was not run>
 Recorded: evals/results/records.jsonl @ <commit>[+dirty]
 ```

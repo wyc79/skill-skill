@@ -16,9 +16,12 @@ Results summaries live in [results/](results/). Raw runs go to `runs/`, which is
 | `no-skill-needed` | holdout | An always-on convention that belongs in AGENTS.md or linter config, not a skill |
 | `tools-unavailable` | holdout | Waza missing, MLflow server unreachable, "install nothing globally" |
 | `weakened-criteria` | holdout | A teammate's "57% → 95%" that came from loosening the assertions |
+| `coverage-tracking` | dev | A script-based skill where the user wants code coverage logged to a local MLflow store (added in v0.2.0) |
+| `requirements-doc` | holdout | Build a skill from a PRD and report how much of it is covered: extraction, out-of-scope items, an untestable requirement, an open question (added in v0.2.0) |
 
-Conditions: **A** `without_skill` (agent alone) and **C** `with_skill`. There is no released
-previous version yet, so **B** does not apply. Holdout scenarios were not looked at while
+Conditions: **A** `without_skill` (agent alone), **B** `previous_skill` (the last release) and
+**C** `with_skill`. B first applied in iteration 4, the v0.2.0 change; before that, no version
+had been released. Holdout scenarios were not looked at while
 the skill was being written.
 
 There were three iterations. Each revision came from a dev-scenario or trigger failure. The

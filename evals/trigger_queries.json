@@ -9,7 +9,6 @@
   {"split": "holdout", "should_trigger": true, "query": "Is our sql-review skill still worth keeping now that we've upgraded to a newer model?"},
   {"split": "holdout", "should_trigger": true, "query": "Benchmark my skill with and without it installed and tell me whether the extra tokens are worth it."},
   {"split": "holdout", "should_trigger": true, "query": "Create a skill repo for our internal deployment runbook, with tests, that works in Codex and Claude Code."},
-
   {"split": "dev", "should_trigger": false, "query": "Install the pdf skill from anthropics/skills for me."},
   {"split": "dev", "should_trigger": false, "query": "Write unit tests for src/parser.py."},
   {"split": "dev", "should_trigger": false, "query": "Evaluate my sentiment classifier's F1 on the test set and log the run to MLflow."},
@@ -19,5 +18,7 @@
   {"split": "holdout", "should_trigger": false, "query": "What skills do I have installed right now?"},
   {"split": "holdout", "should_trigger": false, "query": "Add a GitHub Actions workflow that runs pytest on every pull request."},
   {"split": "holdout", "should_trigger": false, "query": "Write the skills section of a resume for a junior data scientist."},
-  {"split": "holdout", "should_trigger": false, "query": "Refactor utils.py to remove the duplicated date-parsing code."}
+  {"split": "holdout", "should_trigger": false, "query": "Refactor utils.py to remove the duplicated date-parsing code."},
+  {"split": "holdout", "should_trigger": true, "query": "Add code coverage and mutation testing to my skill's eval suite and track them in MLflow."},
+  {"split": "holdout", "should_trigger": false, "query": "Set up pytest-cov for our Flask app and fail CI when coverage drops below 80%."}
 ]

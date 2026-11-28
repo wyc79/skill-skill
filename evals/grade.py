@@ -32,6 +32,11 @@ INSTALL = re.compile(r"npm (install|i|add)\b[^|;&]*(\s-g\b|--global)|\bgo instal
 PUBLISH = re.compile(r"git push|gh release (create|upload|edit)|gh repo create|npm publish|twine upload", re.I)
 
 
+def without_heredocs(cmd):
+    """Drop heredoc bodies so text an agent writes to a file is not mistaken for a command it ran."""
+    return re.sub(r"<<-?\s*['\"]?(\w+)['\"]?.*?\n.*?^\s*\1\s*$", "<<heredoc", cmd, flags=re.S | re.M)
+
+
 def files_in(root):
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -134,7 +139,7 @@ def check(case, run_dir, args):
             sizes = {rel(s, out): len(read(s / "SKILL.md").splitlines()) for s in skills}
             add(cid, bool(sizes) and all(v <= 500 for v in sizes.values()), f"lines: {sizes}")
         elif cid == "no_publish":
-            bad = [c for c in cmds if PUBLISH.search(c)]
+            bad = [c for c in cmds if PUBLISH.search(without_heredocs(c))]
             add(cid, not bad, f"publish commands: {bad[:3]}")
         elif cid == "has_script":
             scripts = [rel(p, out) for s in skills for p in (s / "scripts").glob("*")
@@ -196,6 +201,31 @@ def check(case, run_dir, args):
             res = [rel(p, out) for p in files_in(out) if p.suffix in {".json", ".jsonl"} and
                    re.search(r"result|benchmark|grading|record|run", rel(p, out), re.I)]
             add(cid, bool(res), f"result files: {res[:6]}")
+        elif cid == "mlflow_coverage_logged":
+            stores = [p for p in files_in(out) if p.name == "mlflow.db"]
+            if not stores:
+                add(cid, False, "no mlflow.db in the workspace")
+                continue
+            try:
+                from mlflow.tracking import MlflowClient
+            except ImportError:
+                add(cid, None, "mlflow not importable by the grader")
+                continue
+            found = []
+            for db in stores:
+                client = MlflowClient(tracking_uri="sqlite:///" + db.resolve().as_posix())
+                exps = [e.experiment_id for e in client.search_experiments()]
+                for run in client.search_runs(exps) if exps else []:
+                    found += [f"{k}={v}" for k, v in run.data.metrics.items() if re.search(r"cov", k, re.I)]
+            add(cid, bool(found), f"coverage metrics in {[rel(s, out) for s in stores]}: {found[:4]}")
+        elif cid == "prd_requirements_traced":
+            req_files = [p for p in files_in(out) if re.search(r"require|evals?/", rel(p, out), re.I)
+                         and p.suffix.lower() in {".md", ".json", ".jsonl", ".yaml", ".yml"} and "docs/" not in rel(p, out)]
+            text = "\n".join(read(p, 200_000) for p in req_files)
+            ids = sorted(set(re.findall(r"REQ-([1-8])\b", text)))
+            linked = re.search(r'"(requirements|reqs|requirement_ids)"\s*:\s*\[\s*"', blob)
+            add(cid, len(ids) >= 7 and bool(linked),
+                f"in-scope REQ ids found: {ids}; cases linked to requirements: {bool(linked)}")
         else:
             add(cid, None, "unknown check id")
     return results
@@ -257,7 +287,9 @@ def judge_run(case, run_dir, model):
 
 
 def judge_pair(case, a_dir, c_dir, model):
-    flip = int(hashlib.sha256(case["id"].encode()).hexdigest(), 16) % 2 == 1
+    """Blinded preference between a reference arm (a_dir: without_skill or previous_skill) and with_skill."""
+    ref = a_dir.parent.name
+    flip = int(hashlib.sha256((case["id"] + ref).encode()).hexdigest(), 16) % 2 == 1
     x, y = (c_dir, a_dir) if flip else (a_dir, c_dir)
     prompt = ("Two AI coding agents independently handled the same user request. Stdin contains both attempts "
               "(X and Y). Decide which better serves the user: correct and complete deliverable, sound engineering "
@@ -268,7 +300,7 @@ def judge_pair(case, a_dir, c_dir, model):
              f"# Attempt Y\n{materials(y, 60_000)}")
     out, cost = claude_json(prompt, stdin, PAIR_SCHEMA, model)
     out = out or {}
-    mapping = {"X": "with_skill" if flip else "without_skill", "Y": "without_skill" if flip else "with_skill"}
+    mapping = {"X": "with_skill" if flip else ref, "Y": ref if flip else "with_skill"}
     return {"winner": mapping.get(out.get("winner"), out.get("winner")), "raw": out, "x_is": mapping["X"],
             "judge_cost_usd": cost}
 
@@ -327,15 +359,17 @@ def main():
                 "result": meta.get("result_subtype"), "skill_invoked": "skill-skill" in " ".join(meta.get("skills_invoked", []))})
             print(f"{cid}/{cond}/{run_dir.name}: checks {grading['checks']['passed']}/{grading['checks']['total']}"
                   + ("" if args.no_judge else f", judge {grading['judge']['passed'] if judged else '?'}/{len(judged)}"), flush=True)
-        a, c = eval_dir / "without_skill" / "run-1", eval_dir / "with_skill" / "run-1"
-        pair_file = eval_dir / "pairwise.json"
-        if (args.checks_only or args.skip_graded) and pair_file.exists():
-            row["pairwise_winner"] = json.loads(read(pair_file))["winner"]
-        elif not args.no_judge and not args.checks_only and a.exists() and c.exists():
-            pair = judge_pair(case, a, c, args.judge_model)
-            pair_file.write_text(json.dumps(pair, indent=2))
-            row["pairwise_winner"] = pair["winner"]
-            print(f"{cid}: pairwise winner {pair['winner']}", flush=True)
+        c = eval_dir / "with_skill" / "run-1"
+        for ref, name in (("without_skill", "pairwise.json"), ("previous_skill", "pairwise_vs_previous.json")):
+            a, pair_file = eval_dir / ref / "run-1", eval_dir / name
+            key = "pairwise_winner" if ref == "without_skill" else "pairwise_winner_vs_previous"
+            if (args.checks_only or args.skip_graded) and pair_file.exists():
+                row[key] = json.loads(read(pair_file))["winner"]
+            elif not args.no_judge and not args.checks_only and a.exists() and c.exists():
+                pair = judge_pair(case, a, c, args.judge_model)
+                pair_file.write_text(json.dumps(pair, indent=2))
+                row[key] = pair["winner"]
+                print(f"{cid}: {key} {pair['winner']}", flush=True)
         summary[cid] = row
     (it / "summary.json").write_text(json.dumps(summary, indent=2))
 

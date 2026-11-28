@@ -18,7 +18,7 @@ review a skill and it works test-first:
 It does not ship a framework. It drives tools that already exist ([Waza](https://github.com/microsoft/waza),
 `claude plugin eval`, [Promptfoo](https://www.promptfoo.dev), [skill-creator](https://github.com/anthropics/skills/tree/main/skills/skill-creator),
 [skills-ref](https://github.com/agentskills/agentskills), [MLflow](https://mlflow.org), SciPy, pytest). Where those
-tools leave a gap, it adds two small scripts.
+tools leave a gap, it adds three small scripts.
 
 ## Why
 
@@ -87,13 +87,13 @@ Recorded: evals/results/records.jsonl @ 3f2c1ab
 | Step | What happens |
 |---|---|
 | 1. Discovery | Is a skill the right tool? Always-on rules belong in `AGENTS.md`/`CLAUDE.md` or linter config; things the model already does need no skill; existing skills get reused. |
-| 2. Specification | Activation and non-activation conditions, inputs and outputs, constraints, measurable acceptance criteria. |
-| 3. Evaluation design | Cases in `evals/evals.json` before any implementation: normal, edge, invalid input, constraints, negative triggers, multi-turn and multi-skill where relevant. Holdout split. |
+| 2. Specification | Requirements with IDs (cited back to your requirements doc, if any), activation and non-activation conditions, constraints, measurable acceptance criteria. Untestable or open items are flagged, not decided. |
+| 3. Evaluation design | Cases in `evals/evals.json` before any implementation: normal, edge, invalid input, constraints, negative triggers, multi-turn and multi-skill where relevant. Each case names the requirements it checks. Holdout split. |
 | 4. Baseline | The same cases without the skill, isolated from the skill's files. |
 | 5. Implementation | A minimal, spec-valid SKILL.md aimed at the failures the baseline showed. |
 | 6. Ablation | A (no skill), B (previous version), C (current), compared like for like. |
 | 7. Validation | Deterministic checks → execution → rubric judge → human, cheapest reliable first. Regressions are classified as skill, artifact, trigger or integration. |
-| 8. Tracking | One JSONL record per run, with commit, environment and metrics. Optionally MLflow. |
+| 8. Tracking | One JSONL record per run, with commit, environment and metrics (including requirement coverage, code coverage and mutation score when chosen). Optionally MLflow. |
 | 9. Statistics | Tests matched to the data type, or descriptive statistics when the sample is small. |
 | 10. Quality gate | Criteria fixed in advance, never weakened to pass. Total cost of quality, not just tokens. |
 | 11. Release | README, evaluation summary. Nothing pushed or published without your go-ahead. |
@@ -108,6 +108,24 @@ Recorded: evals/results/records.jsonl @ 3f2c1ab
 
 The agent recommends one and you can override it. Simple skills stay simple.
 
+## Metrics you can switch on
+
+Pass rate with and without the skill, trigger accuracy, cost and time are always measured.
+On top of that the agent offers a menu, recommends defaults for the chosen depth, and lets
+you decide:
+
+| Metric | Tells you | Default (Quick / Standard / Research) |
+|---|---|---|
+| Requirement coverage | How many requirements have a test; which have none | if you have a requirements doc / on / on |
+| Code coverage | Which lines and branches of the skill's scripts the tests run | off / on if the skill has scripts / on |
+| Mutation score | Whether the tests catch bugs injected into the scripts | off / offered / on if the skill has scripts |
+| Skill-specific | Whatever makes this skill good, e.g. precision and recall of a reviewer's findings | proposed for you to pick |
+
+Whatever is measured goes into the record and, if you use it, MLflow. What is switched off
+is reported as "not measured", never as 0. Coverage is a diagnostic, not proof. This repo's
+own `compare.py` had 89% line coverage while its tests caught only 54% of injected bugs,
+until targeted tests were added.
+
 ## Tools (all optional)
 
 | Tool | Used for |
@@ -120,16 +138,21 @@ The agent recommends one and you can override it. Simple skills stay simple.
 | [skills-ref](https://github.com/agentskills/agentskills) | Spec validation (`skills-ref validate`) |
 | MLflow | Persistent experiment tracking. A local SQLite store or your own server. |
 | SciPy, pytest | Statistics and deterministic tests |
+| coverage.py / pytest-cov | Code coverage of bundled scripts (JSON and Cobertura XML reports) |
+| cosmic-ray, mutmut | Mutation testing. cosmic-ray works on native Windows; mutmut needs Linux, macOS or WSL. |
 
 The skill detects what is installed and never installs anything globally without asking.
 The verified commands, formats and known failures for each tool are in
 [references/backends.md](skill-skill/references/backends.md).
 
-The two scripts need Python 3.9 or newer:
+The three scripts need Python 3.9 or newer:
 
 - `scripts/eval_record.py` writes a traceable record for each result. It reads Waza,
-  `claude plugin eval` and `benchmark.json` results, and can log to MLflow. Unmeasured
-  metrics are marked unavailable, never set to 0.
+  `claude plugin eval` and `benchmark.json` results, coverage.py JSON, Cobertura XML and
+  requirement-trace reports, and can log to MLflow. Unmeasured metrics are marked
+  unavailable, never set to 0.
+- `scripts/req_trace.py` traces requirement IDs to eval cases and unit tests. It reports
+  requirement coverage, untested requirements, out-of-scope items and dangling references.
 - `scripts/compare.py` runs paired statistics. It applies exact McNemar, Wilcoxon, a paired
   t-test or bootstrap CIs as the data allows, and declines to test tiny samples.
 
@@ -169,22 +192,24 @@ private prompts or outputs.
 
 ## Self-evaluation
 
-skill-skill was developed with its own method. The details are in [evals/](evals/): seven
-scenarios, run with and without the skill under identical isolated conditions and graded by
-deterministic checks plus a blinded judge, and 20 trigger queries.
+skill-skill was developed with its own method. The details are in [evals/](evals/): nine
+scenarios, run with no skill (A), the previous release (B) and the current version (C) under
+identical isolated conditions, graded by deterministic checks plus a blinded judge, plus 22
+trigger queries.
 
 The setup: Claude Code 2.1.331, agent claude-sonnet-5-5, judge claude-opus-5-5, one run per
-arm, November 2026. The final iteration scored:
+arm, November 2026. Results for v0.2.0:
 
-| | Without skill | With skill |
-|---|---|---|
-| Mean assertion pass rate, 7 scenarios | 69% | 94% |
-| Blinded pairwise preference | 1 | 6 |
-| Model spend, 7 scenarios | $1.23 | $6.96 |
-| Mean wall time per scenario | 57 s | 167 s |
+| | A: no skill | B: v0.1.0 | C: v0.2.0 |
+|---|---|---|---|
+| Mean assertion pass rate, 9 scenarios | 68% | 92% | 97% |
+| Blinded pairwise: C preferred over A / B | | | 9 of 9 / 5 of 9 (1 tie) |
+| Model spend, 9 scenarios | $1.78 | $8.64 | $10.37 |
 
-On triggers, all 10 positive queries activated the skill and none of the 10 near-miss
-negatives did (3 runs each).
+- **C vs A.** C is better by +0.29 on mean score (Wilcoxon p = 0.008, 95% CI [0.15, 0.43]).
+- **C vs B.** The gain is +0.05 and not significant (p = 0.19). v0.2.0 adds optional
+  capabilities more than it fixes v0.1.0.
+- **Triggers.** All 22 queries behaved correctly over 3 runs each.
 
 **Where it helps most.** Without the skill, the agent usually wrote a SKILL.md and stopped,
 with no evals, no baseline and "haven't tested it". With it, the agent:
@@ -193,12 +218,15 @@ with no evals, no baseline and "haven't tested it". With it, the agent:
 - ran with/without comparisons;
 - turned down a skill that should have been a `CLAUDE.md` rule;
 - caught a "57% → 95%" pass rate that came from loosened assertions;
-- worked without Waza or MLflow, installing nothing globally.
+- worked without Waza or MLflow, installing nothing globally;
+- traced a PRD's requirements to tests, keeping the out-of-scope item and the untestable item
+  apart.
 
-**Where it doesn't.** For a skill that is mostly a well-tested script, both arms produced
-equally good scripts. The judge preferred the leaner no-skill result in 2 of 3 iterations.
+**Where it doesn't.** For a skill that is mostly a well-tested script, both arms produce
+equally good scripts, and the judge has sometimes preferred the leaner no-skill result. When
+a user explicitly asks for code coverage in MLflow, v0.1.0 already did that as well as v0.2.0.
 
-Three iterations, the per-scenario numbers and every grader change are in
+Every iteration, the per-scenario numbers and every grader change are in
 [evals/results/summary.md](evals/results/summary.md).
 
 ## Compatibility
@@ -210,8 +238,9 @@ Three iterations, the per-scenario numbers and every grader change are in
 
 ## Known limitations
 
-- **Small self-evaluation.** One trial per scenario per condition, with one agent model and one runtime. Its results are descriptive, not statistically significant, and the blinded pairwise verdict flipped between iterations on one scenario.
-- **Evaluation costs model spend.** Compared with simply writing the skill, it costs about 5–6× in our runs: about $0.6 for a simple new skill, $1.3 for changing a released one, and $2.6 when tools are missing and need workarounds.
+- **Small self-evaluation.** One trial per scenario per arm, one agent model, one runtime, hand-picked scenarios. Blinded pairwise verdicts flipped between iterations on some scenarios. v0.2.0 has no untouched holdout for its requirement-coverage feature.
+- **Evaluation costs model spend.** Compared with simply writing the skill, it costs about 5–6× in our runs: about $1 for a simple new skill, $1–2 for changing a released one, and $2.4 when tools are missing and need workarounds. Mutation testing adds machine time (about 6 minutes for 187 mutants), not model spend.
+- **Skill-specific metrics.** The agent sometimes builds skill-specific checks into its grader without presenting them to the user as metrics to choose.
 - **Waza needs Copilot.** It has no Claude Code engine, so Claude Code users get `claude plugin eval` or `claude -p` recipes instead. Its `copilot-sdk` engine unpacks about 350 MB into the user profile.
 - **Shell-tool evals on native Windows.** `claude plugin eval` cannot grant shell tools there; use WSL or the `claude -p` recipe.
 - **Untested here:** Promptfoo agent providers and Waza live (non-mock) runs. Both are documented from their sources.
