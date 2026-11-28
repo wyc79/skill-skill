@@ -1,13 +1,48 @@
-# Tracking, statistics and privacy
+# Step 8: record and analyze
+
+**Input:** graded runs. **Output:** lines in `evals/results/records.jsonl`, plus MLflow
+runs if the user chose MLflow, and the comparison between arms.
 
 ## Contents
 
+- Record
 - What a record holds
 - MLflow
 - Local fallback
-- Statistics
+- Analyze
 - Cost of quality
 - Privacy and public summaries
+
+## Record
+
+```bash
+python scripts/req_trace.py --requirements evals/requirements.md --evals evals/evals.json \
+  --tests "tests/*.py" --out evals/results/req-trace.json          # if requirement coverage is on
+python scripts/eval_record.py --skill <skill-dir> --condition current \
+  --results <backend result file> --results evals/results/req-trace.json --results coverage.xml \
+  --param model=<model id> --param eval_set=evals/evals.json@<commit>
+```
+
+`eval_record.py` reads result files from:
+
+- Waza;
+- `claude plugin eval`;
+- `benchmark.json`;
+- coverage.py JSON and Cobertura XML;
+- `req_trace.py`.
+
+Pass any other metric, such as `mutation_score`, with `--metric name=value`.
+
+- **When and under what label.** Record each run as soon as it finishes, under the version
+  and content hash that actually ran. If the skill changed mid-evaluation, earlier runs keep
+  their old label. Re-run them, or report them as a separate version; never relabel them as
+  the final version.
+- **No invented numbers.** A metric that was not measured is listed as `unavailable`, never
+  written as 0. Never fabricate a number.
+- **MLflow.** Add `--mlflow` only when the user wants MLflow tracking. `--log-artifact`
+  uploads raw results, which may contain private data, so it needs the user's consent.
+- **Git.** Commit accepted summaries under `evals/results/`, and keep raw transcripts out
+  of git.
 
 ## What a record holds
 
@@ -54,7 +89,12 @@ and diffable, and you can re-log it to MLflow later with the same script. Commit
 summaries under `evals/results/`. Gitignore raw runs (`evals/runs/`) and local stores
 (`mlruns/`, `mlflow.db`).
 
-## Statistics
+## Analyze
+
+- **Quick depth.** A per-case table with pass rates, tokens and time is enough.
+- **Standard and Research.** Run
+  `python scripts/compare.py rows.jsonl --a baseline --b current --metric passed`.
+- **Waza.** Waza already reports bootstrap CIs within a run, so reuse them.
 
 Match the analysis to the data and the design:
 

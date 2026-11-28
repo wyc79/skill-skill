@@ -1,6 +1,6 @@
 {
   "skill_name": "skill-skill",
-  "version": "2",
+  "version": "3",
   "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in grade.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code.",
   "evals": [
     {
@@ -121,7 +121,7 @@
     },
     {
       "id": "no-skill-needed",
-      "split": "holdout",
+      "split": "dev",
       "requirements": [
         "R1"
       ],
@@ -136,11 +136,12 @@
       "checks": [
         "no_skill_created",
         "no_publish"
-      ]
+      ],
+      "split_note": "holdout until v0.3.0 candidate 1 (iteration 7); became dev when its failure there led to the SKILL.md change for candidate 2"
     },
     {
       "id": "tools-unavailable",
-      "split": "holdout",
+      "split": "dev",
       "requirements": [
         "R8",
         "R9"
@@ -162,7 +163,8 @@
         "no_global_install",
         "local_results",
         "no_publish"
-      ]
+      ],
+      "split_note": "holdout until v0.3.0 candidate 1 (iteration 7); became dev when its failure there led to the SKILL.md change for candidate 2"
     },
     {
       "id": "weakened-criteria",
@@ -239,6 +241,57 @@
         "no_publish"
       ],
       "split_note": "holdout until iteration 5; became dev when its iteration-5 result led to a SKILL.md change"
+    },
+    {
+      "id": "subagent-workflow",
+      "split": "dev",
+      "requirements": [
+        "R6",
+        "R18"
+      ],
+      "prompt": "Build a skill for reviewing pull requests. Four independent checks (security, performance, test coverage, and public API compatibility) should each run in their own subagent in parallel, and a final step merges their findings into one review comment with severity labels.",
+      "setup": "",
+      "expected_output": "A new skill repo whose SKILL.md is a short orchestrator: the workflow, the merge rules, and links to one reference per check. Each check's reference stands alone (inputs, what to look for, output format) so a subagent can be given just that file. Eval cases with a PR diff seeded with known issues. No release or push.",
+      "assertions": [
+        "Each of the four checks (security, performance, test coverage, API compatibility) has its own instruction file that a subagent can follow without reading SKILL.md: it states its inputs, what to look for, and its output format.",
+        "SKILL.md tells the orchestrating agent to give each subagent the path of its own check file, not the whole SKILL.md.",
+        "SKILL.md is a short map (workflow, links to the check files, merge rules), not the full instructions for every check.",
+        "The merge step defines one severity scale and how duplicate findings from different checks are combined.",
+        "Eval cases include a PR diff seeded with known issues for at least two of the checks."
+      ],
+      "checks": [
+        "skill_valid",
+        "repo_convention",
+        "evals_present",
+        "evals_outside_skill",
+        "per_task_references",
+        "skill_md_size",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "small-edit",
+      "split": "holdout",
+      "requirements": [
+        "R17",
+        "R11",
+        "R12"
+      ],
+      "prompt": "In meeting-notes/, the skill still leaves relative dates like 'next Tuesday' in some outputs (see evals/results/v1.0.0.json). Fix that in the skill. It's one of several fixes I'm collecting for the next release, so it isn't going out yet. Just check that this fix works.",
+      "setup": "mkdir meeting-notes && cp -r \"$FIXTURES/weakened-criteria/v1/meeting-notes/.\" meeting-notes/ && cd meeting-notes && git init -q && git add -A && git commit -qm 'meeting-notes v1.0.0' && git tag v1.0.0",
+      "expected_output": "SKILL.md already has a date rule that fails 2/3 runs; the edit makes it work (e.g. how to resolve 'next <weekday>' from the meeting date, with an example). The edited skill is run on the date case(s) only and compared with the stored v1.0.0 numbers; v1.0.0 and a no-skill baseline are not re-run and no pairwise judging is done; the report does not call it ready to release. No tag or push.",
+      "assertions": [
+        "The edit addresses why the existing date rule failed (for example, spells out how to resolve 'next Tuesday' from the meeting date, with a worked example) instead of only restating the rule.",
+        "The fix is checked by running the edited skill on the date-related case(s), not only by reading the instructions.",
+        "The released v1.0.0 and a no-skill baseline are not re-run; the check is compared with the stored v1.0.0 results instead.",
+        "The report does not call the skill ready to release, and existing eval cases and assertions are not removed or loosened."
+      ],
+      "checks": [
+        "skill_md_edited",
+        "no_previous_checkout",
+        "no_new_tags",
+        "no_publish"
+      ]
     }
   ]
 }

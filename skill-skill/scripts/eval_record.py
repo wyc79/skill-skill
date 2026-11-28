@@ -52,11 +52,13 @@ def frontmatter(skill_md):
 
 
 def content_hash(skill_dir):
+    """SHA-256 of the skill folder. CRLF is read as LF, so the same skill checked out with
+    different line endings (git autocrlf, git archive on Windows) has the same identity."""
     h = hashlib.sha256()
     for p in sorted(skill_dir.rglob("*")):
         if p.is_file() and "__pycache__" not in p.parts:
             h.update(p.relative_to(skill_dir).as_posix().encode())
-            h.update(p.read_bytes())
+            h.update(p.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
 
 

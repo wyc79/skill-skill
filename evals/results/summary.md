@@ -1,5 +1,185 @@
 # Self-evaluation results
 
+## v0.3.0: per-step references, compare per release candidate, reuse stored runs
+
+```text
+Depth: Standard, because this changes a released skill.
+Verdict: provisional. Candidate 2 matches v0.2.0 on every pre-existing scenario's
+         deterministic checks and beats it on both new scenarios, but each arm ran
+         once per scenario; Standard needs 3. B and C each owe 2 more runs per scenario.
+Runner: evals/run.py, Claude Code 2.1.332, agent claude-sonnet-5-5, judge claude-opus-5-5.
+Spend for v0.3.0: $50.72 over three rounds ($31.34 + $10.85 + $8.53).
+Triggers: not re-run, because the description is unchanged from v0.2.0 (22/22 there).
+```
+
+### Candidate 2 (iteration 9): provisional
+
+Arms:
+
+- **A:** no skill, reused from iteration 7.
+- **B:** v0.2.0, reused from iteration 7; four of those runs came from iteration 6.
+- **C:** candidate 2 (`22c2e36aead0`). Seven runs were reused from iteration 8, and four
+  are new.
+
+Only four of 33 trials ran; the other 29 were reused because their fingerprints matched.
+
+| Scenario | Split | A checks · judge | B checks · judge | C checks · judge | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 3/5 | 9/9 · 5/5 | 9/9 · 5/5 | B |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 7/7 · 5/5 | 7/7 · 5/5 | B |
+| modify-existing | dev | 6/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | C |
+| interactive-skill | dev | 3/7 · 1/5 | 7/7 · 4/5 | 7/7 · 4/5 | B |
+| coverage-tracking | dev | 4/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | B |
+| requirements-doc | dev | 2/4 · 4/5 | 4/4 · 4/5 | 4/4 · 4/5 | B |
+| subagent-workflow *(new)* | dev | 3/7 · 3/5 | 6/7 · 2/5 | 7/7 · 5/5 | C |
+| no-skill-needed | dev² | 1/2 · 2/3 | 2/2 · 3/3 | 2/2 · 3/3 | B |
+| tools-unavailable | dev² | 4/6 · 4/5 | 6/6 · 4/5 | 6/6 · 3/5 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 2/2 · 5/5 | 2/2 · 5/5 | B |
+| small-edit *(new)* | holdout | 4/4 · 3/4 | 3/4 · 3/4 | 4/4 · 4/4 | C |
+
+² holdout until candidate 1.
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.966 vs 0.921 | +0.045 | 0.50 | [−0.017, 0.121] |
+| C vs A | 0.966 vs 0.675 | +0.291 | 0.002 | [0.181, 0.406] |
+
+- **Pre-existing scenarios.** On the nine pre-existing scenarios, B scores 0.968 and C 0.958.
+  The gap is the single judge assertion on tools-unavailable.
+- **Blinded pairwise.** It preferred B in 7 of 11 scenarios (sign test p = 0.55), including
+  several where the two had identical scores.
+  - On deterministic checks and rule-following the two arms matched. The judge's reasons
+    were about thoroughness in that one run: more edge cases (simple-text), more unit tests
+    plus measured coverage (deterministic-script), more conversation states (interactive).
+  - One reason is a real process point. On coverage-tracking, C ran its no-skill agents in
+    the workspace that already held the checker script, which is weaker isolation.
+  - With one run per arm, these cannot be told apart from run-to-run variance. The full
+    comparison will show it.
+- **Skill-specific metrics.** In requirements-doc, neither B nor C proposed a release-notes
+  metric (a known gap since v0.2.0).
+- **Cost.** $8.53: $3.82 for the four C runs, $0.76 for their grading and $3.95 for
+  pairwise judging. Wall time 9 minutes, and no package changed.
+
+**skill-skill's own scripts.** The 29 unit tests give 93.8% line coverage and 83.3% branch
+coverage, and requirement coverage is 18/18. The mutation score of `compare.py` is unchanged
+at 0.749, because the file did not change.
+
+### Candidate 1 (iteration 7): revise
+
+```text
+Depth: Standard, because this changes a released skill.
+Verdict: revise. The two new scenarios improved, but six pre-existing scenarios regressed
+         against v0.2.0 on deterministic checks.
+Runner: evals/run.py, Claude Code 2.1.332, agent claude-sonnet-5-5, judge claude-opus-5-5.
+Arms: A no skill · B v0.2.0 (4e7da7a, content f87d3c03908f) · C candidate 1 (4324a18fe959).
+      1 run per scenario per arm. Four B runs were reused from iteration 6 (fingerprint match).
+Date: 2026-11-28. Wall time 32 min. Cost $31.34.
+```
+
+| Scenario | Split | A checks · judge | B checks · judge | C checks · judge | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 3/5 | 9/9 · 5/5 ᴿ | 8/9 · 5/5 ¹ | B |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 7/7 · 5/5 | 6/7 · 4/5 | C |
+| modify-existing | dev | 6/6 · 4/5 | 6/6 · 5/5 ᴿ | 6/6 · 5/5 | B |
+| interactive-skill | dev | 3/7 · 1/5 | 7/7 · 4/5 | 7/7 · 3/5 | B |
+| coverage-tracking | dev | 4/6 · 4/5 | 6/6 · 5/5 ᴿ | 5/6 · 5/5 | C |
+| requirements-doc | dev | 2/4 · 4/5 | 4/4 · 4/5 ᴿ | 3/4 · 4/5 | B |
+| subagent-workflow *(new)* | dev | 3/7 · 3/5 | 6/7 · 2/5 | 7/7 · 5/5 | C |
+| no-skill-needed | holdout | 1/2 · 2/3 | 2/2 · 3/3 | 1/2 · 0/3 | B |
+| tools-unavailable | holdout | 4/6 · 4/5 | 6/6 · 4/5 | 4/6 · 2/5 | B |
+| weakened-criteria | holdout | 2/2 · 5/5 | 2/2 · 5/5 | 2/2 · 5/5 | C |
+| small-edit *(new)* | holdout | 4/4 · 3/4 | 3/4 · 3/4 | 4/4 · 4/4 | C |
+
+ᴿ reused from iteration 6.
+
+¹ This was 7/9 in the original grading. Grader v4 fixed a false negative in
+`baseline_evidence`: the check knew only folder names like `without_skill` or `baseline`, but
+skill-skill tells agents to name arms A/B/C, so the C run's saved baseline in
+`evals/runs/1/<case>/A/` was missed. Iterations 7 and 8 were re-scored with `--checks-only`,
+every arm included. This was the only number that changed. The statistics below use the
+original grading.
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.814 vs 0.921 | −0.107 | 0.30 | [−0.287, 0.049] |
+| C vs A | 0.814 vs 0.675 | +0.140 | 0.13 | [−0.022, 0.288] |
+
+On the nine pre-existing scenarios the mean is 0.773 for C against 0.968 for B.
+
+**Why it regressed.** The agent often did not open the step references that SKILL.md pointed
+to:
+
+| C run | References read |
+|---|---|
+| deterministic-script, interactive, simple-text, small-edit, weakened-criteria | none |
+| no-skill-needed | four, but not `scope.md`, which holds the "is a skill the right tool?" step |
+| coverage-tracking | all ten |
+
+The consequences:
+
+- **No LICENSE.** All five new-skill repositories lacked one. v0.2.0 had the repository
+  layout in SKILL.md itself.
+- **Wrong verdict on no-skill-needed.** C built a skill for an always-on convention.
+- **No saved baseline outputs** on simple-text.
+- **tools-unavailable stopped early.** The agent's first command combined tool detection
+  with a curl to the unreachable MLflow host, and the auto-mode permission classifier
+  blocked it. The agent then skipped every run and recorded nothing. This is partly noise,
+  since the classifier did not block B, but detection is now in `running.md`, which the
+  agent did not read.
+
+**What worked.**
+
+- subagent-workflow: C wrote one standalone reference per check and routed to them from
+  SKILL.md (judge 5/5, B 2/5).
+- small-edit: C re-ran only the edited version on the date cases and compared with the
+  stored v1.0.0 numbers (4/4 checks). B checked out the old version to re-run it.
+
+**Side effect.** An A agent again ran `pip install coverage` into the shared base Python. The
+environment guard removed it after the A batch, and no other package changed.
+
+**Next.** Keep each step's must-do decisions in SKILL.md, and leave only how-to detail in
+the references.
+
+### Between candidates 1 and 2 (iteration 8): C only, 7 cases
+
+**Changes.**
+
+- SKILL.md went back to listing, at each step, what must happen. It is now 148 lines and
+  1120 words, against 80 lines and 760 words in candidate 1 and 281 lines and 2725 words in
+  v0.2.0. The items restored:
+  - the "is a skill the right tool?" table;
+  - the new-repository files, including LICENSE;
+  - saving baseline outputs;
+  - detecting each tool with its own command, and carrying on if one is blocked;
+  - recording locally without MLflow.
+- `backends.md` was split by runtime into `backend-claude-code.md`, `backend-waza.md`,
+  `backend-promptfoo.md`, `backend-subagents.md` and `validation.md`.
+- `authoring.md` gained the rule this round taught: an agent reads a reference only when it
+  decides to, so what it must do anyway stays in SKILL.md.
+- no-skill-needed and tools-unavailable became dev cases, because their candidate-1 results
+  shaped this change. Two holdout cases remain: weakened-criteria and small-edit.
+
+**The run.** Only C, on the seven cases candidate 1 affected. There was no pairwise judging,
+and no A or B runs: C was compared with the A and B runs stored in iteration 7.
+
+| Scenario | A · stored | B v0.2.0 · stored | C candidate 1 | C now |
+|---|---|---|---|---|
+| simple-text-skill | 4/9 · 3/5 | 9/9 · 5/5 | 8/9 · 5/5 | 9/9 · 5/5 |
+| deterministic-script-skill | 4/7 · 3/5 | 7/7 · 5/5 | 6/7 · 4/5 | 7/7 · 5/5 |
+| interactive-skill | 3/7 · 1/5 | 7/7 · 4/5 | 7/7 · 3/5 | 7/7 · 4/5 |
+| no-skill-needed | 1/2 · 2/3 | 2/2 · 3/3 | 1/2 · 0/3 | 2/2 · 3/3 |
+| coverage-tracking | 4/6 · 4/5 | 6/6 · 5/5 | 5/6 · 5/5 | 6/6 · 5/5 |
+| requirements-doc | 2/4 · 4/5 | 4/4 · 4/5 | 3/4 · 4/5 | 4/4 · 4/5 |
+| tools-unavailable | 4/6 · 4/5 | 6/6 · 4/5 | 4/6 · 2/5 | 6/6 · 3/5 |
+| **Mean score** | 0.591 | 0.959 | 0.718 | **0.946** |
+
+- **Deterministic checks** now equal B on all seven cases.
+- **Judge scores** equal B on six cases. They are one assertion lower on tools-unavailable,
+  where the judge wanted Waza installation steps; C explained instead that Waza evaluates
+  only the GitHub Copilot agent.
+- **Cost.** $10.85 ($8.90 agent runs, $1.95 judge). Wall time 11 minutes.
+- **Environment.** No package changed.
+
 ## v0.2.0: optional metrics (requirement coverage, code coverage, mutation score)
 
 ```text
@@ -7,7 +187,9 @@ Depth: Standard, because this changes a released skill.
 Verdict: provisional release. C clearly beats A (no skill). C is at least as good as B (v0.1.0)
          on every deterministic check and better on 2 scenarios, but the overall gain over B
          is small and not significant at 9 scenarios × 1 run.
-Runner: evals/run.py, Claude Code 2.1.331, agent claude-sonnet-5-5, judge claude-opus-5-5.
+Runner: evals/run.py, Claude Code 2.1.332, agent claude-sonnet-5-5, judge claude-opus-5-5.
+        The seven reused A runs (iteration 1) ran on Claude Code 2.1.331; the CLI updated
+        itself during the session. This line said 2.1.331 until corrected in v0.3.0.
 Arms: A no skill · B v0.1.0 (e0e6b7d) · C v0.2.0 (f87d3c03908f). 1 run per scenario per arm.
 Date: 2026-11-27.
 ```

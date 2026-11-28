@@ -44,6 +44,8 @@ unrelated tests.
 | R14 | Offer optional general metrics: requirement coverage, code coverage of bundled scripts, and mutation score. Recommend defaults per depth and let the user opt in or out. When a metric is measured, record it, including in MLflow if MLflow is used; when it is not, mark it `unavailable`. |
 | R15 | Give requirements IDs. When a requirements document exists, cite the section each requirement came from and flag ambiguous or out-of-scope items. Link eval cases to requirement IDs and report requirement coverage, listing requirements with no test. |
 | R16 | Propose metrics specific to the skill being built (for example, precision and recall of a reviewer skill's findings) for the user to accept, instead of applying a fixed list. |
+| R17 | Compare only when the comparison answers an open question. Between release candidates, run only the current version on the cases an edit can affect, with no baseline or previous-version runs, pairwise judging, repeats or statistics. For a release candidate, compare with the last release only. Reuse stored baseline and previous-release runs and scores when their fingerprint (model, runtime version, case and fixtures, skill hash, grader) matches. When only the agent runtime's version differs, the user chooses between re-running for exact numbers and reusing on the assumption that behaviour did not change; cases that regress against reused runs are re-run before the skill is blamed. A model change always means re-running. Never re-run releases older than the last one; read their recorded results. |
+| R18 | Keep SKILL.md a short map. Put each step's instructions in its own reference that stands alone, so an agent loads only the step it is on and a subagent can be handed one file. Apply the same rule to skills being built: when a workflow hands independent tasks to subagents, each task gets its own reference, and the orchestrator passes the subagent that file instead of the whole SKILL.md. |
 
 ## Non-goals
 
@@ -63,6 +65,7 @@ dashboard, or skill marketplace.
    `evals/results/`.
 6. For a change to a released version: C is at least as good as B, the previous
    release, on every pre-existing scenario's deterministic checks, and better than B on
-   the scenarios added for the change.
+   the scenarios added for the change. This comparison runs once per release candidate,
+   not after every edit.
 7. Every requirement above is linked to an eval case or a unit test. `scripts/req_trace.py`
    reports which are not.

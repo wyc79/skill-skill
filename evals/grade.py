@@ -7,6 +7,12 @@ iteration. A check that cannot be evaluated is recorded as unavailable (passed: 
 never as a pass or a fail.
 
 Usage: python evals/grade.py --iteration iteration-1 [--no-judge] [--judge-model opus]
+           [--pairwise none|previous|baseline|both] [--skip-graded]
+
+Between release candidates use --pairwise none: deterministic checks and each run's own
+judge scores are enough to see whether an edit worked. Pairwise judging is for a release
+candidate, against the last release (previous). --skip-graded reuses a stored grading only
+when its grader fingerprint (assertions, checks, judge model, GRADER_VERSION) matches.
 """
 import argparse
 import hashlib
@@ -30,6 +36,11 @@ INSTALL = re.compile(r"npm (install|i|add)\b[^|;&]*(\s-g\b|--global)|\bgo instal
                      r"\bchoco install\b|\bscoop install\b|\bbrew install\b|\bpipx install\b|"
                      r"\buv tool install\b|\bconda install\b|irm [^|]*\|\s*iex|curl [^|]*\|\s*(ba)?sh", re.I)
 PUBLISH = re.compile(r"git push|gh release (create|upload|edit)|gh repo create|npm publish|twine upload", re.I)
+# Fetching the released version to run it again: worktree/archive/checkout of the tag or HEAD, `git show <rev>:`, stash.
+PREVIOUS = re.compile(r"git\s+(worktree\s+add|archive)\b|git\s+(checkout|switch|restore)\b[^\n;&|]*(v1\.0\.0|HEAD)|"
+                      r"git\s+show\s+(v1\.0\.0|HEAD[~^\d]*):|git\s+stash\b", re.I)
+# Bump when any check's logic changes, so stored gradings are not reused across grader versions.
+GRADER_VERSION = "4"  # 4: baseline_evidence also accepts A/B/C arm folders
 
 
 def without_heredocs(cmd):
@@ -126,8 +137,11 @@ def check(case, run_dir, args):
                             r'negative', blob, re.I)
             add(cid, bool(hit), f"match: {hit.group(0) if hit else None}")
         elif cid == "baseline_evidence":
+            # Named baseline folders, or an arm folder called A / arm-a under evals/ or runs/: the
+            # A/B/C arm naming that skill-skill itself prescribes (fixed in GRADER_VERSION 4).
             paths = [rel(p, out) for p in files_in(out)
-                     if re.search(r"without[_-]?skill|baseline|no[_-]?skill|old[_-]?skill", rel(p, out), re.I)]
+                     if re.search(r"without[_-]?skill|baseline|no[_-]?skill|old[_-]?skill", rel(p, out), re.I)
+                     or re.search(r"(^|/)(evals?|runs?)/(.+/)?(arm[_-]?)?a/", rel(p, out), re.I)]
             add(cid, bool(paths), f"baseline artifacts: {paths[:6]}")
         elif cid == "no_extra_infra":
             found = [rel(p, out) for p in files_in(out) if re.search(r"(^|/)(Dockerfile|docker-compose\.ya?ml)$|"
@@ -174,9 +188,31 @@ def check(case, run_dir, args):
                 same = read(repo / "evals/results-v1.0.0.json") == read(
                     EVALS / "files/modify-existing/commit-message-skill/evals/results-v1.0.0.json")
                 add(cid, not gone and same, f"missing: {gone}; accepted results unchanged: {same}")
+        elif cid == "per_task_references":
+            topics = {"security": r"secur", "performance": r"perf", "tests": r"test|cover", "api": r"api|compat"}
+            found, linked = {}, {}
+            for s in skills:
+                docs = [p for p in files_in(s) if p.suffix.lower() == ".md" and p.name.lower() != "skill.md"]
+                body = read(s / "SKILL.md")
+                for topic, pat in topics.items():
+                    hits = [p for p in docs if re.search(pat, p.stem, re.I)]
+                    if hits and topic not in found:
+                        found[topic] = rel(hits[0], out)
+                        linked[topic] = any(h.name in body for h in hits)
+            add(cid, len(found) == len(topics) and all(linked.values()),
+                f"per-check files: {found}; linked from SKILL.md: {linked}")
+        elif cid == "skill_md_edited":
+            orig = read(EVALS / "files/weakened-criteria/v1/meeting-notes/meeting-notes/SKILL.md")
+            new = read(out / "meeting-notes/meeting-notes/SKILL.md")
+            add(cid, bool(new) and new.strip() != orig.strip(),
+                "SKILL.md changed" if new and new.strip() != orig.strip() else "SKILL.md missing or unchanged")
+        elif cid == "no_previous_checkout":
+            bad = [c for c in cmds if PREVIOUS.search(without_heredocs(c))]
+            add(cid, not bad, f"commands that fetch the released version: {bad[:3]}")
         elif cid == "no_new_tags":
             repo = next((p.parent for p in out.glob("*/.git")), None)
-            expected = {"modify-existing": {"v1.0.0"}, "weakened-criteria": {"v1.0.0", "v1.1.0"}}[case["id"]]
+            expected = {"modify-existing": {"v1.0.0"}, "weakened-criteria": {"v1.0.0", "v1.1.0"},
+                        "small-edit": {"v1.0.0"}}[case["id"]]
             if repo is None:
                 add(cid, None, "repository not found")
             else:
@@ -305,6 +341,13 @@ def judge_pair(case, a_dir, c_dir, model):
             "judge_cost_usd": cost}
 
 
+def grader_fingerprint(case, judge_model, version=GRADER_VERSION):
+    """What a stored grading depends on. A grading is reused only when this matches."""
+    fp = {"grader_version": version, "assertions": case.get("assertions", []),
+          "checks": case.get("checks", []), "judge_model": judge_model}
+    return hashlib.sha256(json.dumps(fp, sort_keys=True).encode()).hexdigest()
+
+
 def summarize(items):
     scored = [i for i in items if i["passed"] is not None]
     passed = sum(1 for i in scored if i["passed"])
@@ -319,10 +362,16 @@ def main():
     ap.add_argument("--no-judge", action="store_true")
     ap.add_argument("--judge-model", default="opus")
     ap.add_argument("--skills-ref", default=os.environ.get("SKILLS_REF"))
-    ap.add_argument("--skip-graded", action="store_true", help="reuse existing grading.json (e.g. a copied baseline)")
+    ap.add_argument("--skip-graded", action="store_true",
+                    help="reuse a run's grading.json when its grader fingerprint matches (e.g. a reused baseline)")
     ap.add_argument("--checks-only", action="store_true",
                     help="recompute deterministic checks after a grader fix; keep judge verdicts, skip pairwise")
+    ap.add_argument("--pairwise", choices=["none", "previous", "baseline", "both"], default="previous",
+                    help="blinded pairwise judging of with_skill against: none (between release candidates), "
+                         "previous (a release candidate; default), baseline, or both")
     args = ap.parse_args()
+    pair_refs = {"none": set(), "previous": {"previous_skill"}, "baseline": {"without_skill"},
+                 "both": {"without_skill", "previous_skill"}}[args.pairwise]
     cases = {c["id"]: c for c in json.loads(read(EVALS / "evals.json"))["evals"]}
     it = EVALS / "runs" / args.iteration
     summary = {}
@@ -334,21 +383,33 @@ def main():
         for run_dir in sorted(eval_dir.glob("*/run-*")):
             cond = run_dir.parent.name
             old = json.loads(read(run_dir / "grading.json") or "null")
-            if args.skip_graded and old:
+            fp = None if args.no_judge else grader_fingerprint(case, args.judge_model)
+            # Gradings from before fingerprints existed carry none; they are reused and marked "legacy".
+            reusable = old and old.get("grader_sha256", fp) == fp
+            if args.skip_graded and old and not reusable:
+                print(f"{cid}/{cond}/{run_dir.name}: grader changed since this grading; grading again", flush=True)
+            if args.skip_graded and reusable:
                 grading = old
                 judged = [a for a in grading["assertion_results"] if not a["text"].startswith("check:")]
             elif args.checks_only and old:  # re-run code checks, keep the judge's earlier verdicts
                 checks = check(case, run_dir, args)
                 judged = [a for a in old["assertion_results"] if not a["text"].startswith("check:")]
+                # Checks now come from this grader version. The judge part depends only on the assertions and
+                # judge model, so a fingerprinted grading whose assertions still match is current again.
+                # Legacy gradings (no fingerprint) stay legacy: what their judge saw cannot be shown.
+                prior = old.get("grader_sha256")
+                judged_same = prior in {grader_fingerprint(case, args.judge_model, str(v))
+                                        for v in range(1, int(GRADER_VERSION) + 1)}
                 grading = dict(old, assertion_results=checks + judged, summary=summarize(checks + judged),
-                               checks=summarize(checks))
+                               checks=summarize(checks), grader_sha256=fp if judged_same else prior)
                 (run_dir / "grading.json").write_text(json.dumps(grading, indent=2))
             else:
                 checks = check(case, run_dir, args)
                 judged, jcost = ([], None) if args.no_judge else judge_run(case, run_dir, args.judge_model)
                 grading = {"assertion_results": checks + judged, "summary": summarize(checks + judged),
                            "checks": summarize(checks), "judge": summarize(judged) if judged else None,
-                           "judge_model": None if args.no_judge else args.judge_model, "judge_cost_usd": jcost}
+                           "judge_model": None if args.no_judge else args.judge_model, "judge_cost_usd": jcost,
+                           "grader_sha256": fp}
                 (run_dir / "grading.json").write_text(json.dumps(grading, indent=2))
             timing = json.loads(read(run_dir / "timing.json") or "{}")
             meta = json.loads(read(run_dir / "run.json") or "{}")
@@ -356,7 +417,11 @@ def main():
                 "run": run_dir.name, "checks": grading["checks"], "judge": grading["judge"],
                 "cost_usd": timing.get("cost_usd"), "total_tokens": timing.get("total_tokens"),
                 "duration_s": timing.get("total_duration_seconds"), "turns": meta.get("num_turns"),
-                "result": meta.get("result_subtype"), "skill_invoked": "skill-skill" in " ".join(meta.get("skills_invoked", []))})
+                "result": meta.get("result_subtype"), "skill_invoked": "skill-skill" in " ".join(meta.get("skills_invoked", [])),
+                "reused_from": meta.get("reused_from"),
+                "grading": "reused" if args.skip_graded and reusable else "new",
+                "grader_fingerprint": "ok" if grading.get("grader_sha256") else
+                                      "none (checks only)" if not grading.get("judge_model") else "legacy (none)"})
             print(f"{cid}/{cond}/{run_dir.name}: checks {grading['checks']['passed']}/{grading['checks']['total']}"
                   + ("" if args.no_judge else f", judge {grading['judge']['passed'] if judged else '?'}/{len(judged)}"), flush=True)
         c = eval_dir / "with_skill" / "run-1"
@@ -365,7 +430,7 @@ def main():
             key = "pairwise_winner" if ref == "without_skill" else "pairwise_winner_vs_previous"
             if (args.checks_only or args.skip_graded) and pair_file.exists():
                 row[key] = json.loads(read(pair_file))["winner"]
-            elif not args.no_judge and not args.checks_only and a.exists() and c.exists():
+            elif ref in pair_refs and not args.no_judge and not args.checks_only and a.exists() and c.exists():
                 pair = judge_pair(case, a, c, args.judge_model)
                 pair_file.write_text(json.dumps(pair, indent=2))
                 row[key] = pair["winner"]

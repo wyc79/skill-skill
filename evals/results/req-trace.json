@@ -1,6 +1,6 @@
 {
   "format": "requirement-trace/1",
-  "requirements_total": 16,
+  "requirements_total": 18,
   "requirement_coverage": 1.0,
   "uncovered": [],
   "covered_by_evals": [
@@ -18,7 +18,9 @@
     "R13",
     "R14",
     "R15",
-    "R16"
+    "R16",
+    "R17",
+    "R18"
   ],
   "covered_by_tests_only": [
     "R10"
@@ -72,7 +74,8 @@
       "evals": [
         "simple-text-skill",
         "deterministic-script-skill",
-        "interactive-skill"
+        "interactive-skill",
+        "subagent-workflow"
       ],
       "tests": []
     },
@@ -108,14 +111,16 @@
     "R11": {
       "evals": [
         "modify-existing",
-        "weakened-criteria"
+        "weakened-criteria",
+        "small-edit"
       ],
       "tests": []
     },
     "R12": {
       "evals": [
         "modify-existing",
-        "weakened-criteria"
+        "weakened-criteria",
+        "small-edit"
       ],
       "tests": []
     },
@@ -146,6 +151,22 @@
         "requirements-doc"
       ],
       "tests": []
+    },
+    "R17": {
+      "evals": [
+        "small-edit"
+      ],
+      "tests": [
+        "evals/test_scripts.py"
+      ]
+    },
+    "R18": {
+      "evals": [
+        "subagent-workflow"
+      ],
+      "tests": [
+        "evals/test_scripts.py"
+      ]
     }
   }
 }

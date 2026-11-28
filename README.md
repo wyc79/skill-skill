@@ -84,19 +84,30 @@ Recorded: evals/results/records.jsonl @ 3f2c1ab
 
 ## Lifecycle
 
-| Step | What happens |
-|---|---|
-| 1. Discovery | Is a skill the right tool? Always-on rules belong in `AGENTS.md`/`CLAUDE.md` or linter config; things the model already does need no skill; existing skills get reused. |
-| 2. Specification | Requirements with IDs (cited back to your requirements doc, if any), activation and non-activation conditions, constraints, measurable acceptance criteria. Untestable or open items are flagged, not decided. |
-| 3. Evaluation design | Cases in `evals/evals.json` before any implementation: normal, edge, invalid input, constraints, negative triggers, multi-turn and multi-skill where relevant. Each case names the requirements it checks. Holdout split. |
-| 4. Baseline | The same cases without the skill, isolated from the skill's files. |
-| 5. Implementation | A minimal, spec-valid SKILL.md aimed at the failures the baseline showed. |
-| 6. Ablation | A (no skill), B (previous version), C (current), compared like for like. |
-| 7. Validation | Deterministic checks → execution → rubric judge → human, cheapest reliable first. Regressions are classified as skill, artifact, trigger or integration. |
-| 8. Tracking | One JSONL record per run, with commit, environment and metrics (including requirement coverage, code coverage and mutation score when chosen). Optionally MLflow. |
-| 9. Statistics | Tests matched to the data type, or descriptive statistics when the sample is small. |
-| 10. Quality gate | Criteria fixed in advance, never weakened to pass. Total cost of quality, not just tokens. |
-| 11. Release | README, evaluation summary. Nothing pushed or published without your go-ahead. |
+| Step | What happens | Instructions |
+|---|---|---|
+| 0. Depth and metrics | Quick, Standard or Research, and which optional metrics to measure. | `scope.md`, `metrics.md` |
+| 1. Necessity | Is a skill the right tool? Always-on rules belong in `AGENTS.md`/`CLAUDE.md` or linter config; things the model already does need no skill; existing skills get reused. | `scope.md` |
+| 2. Specification | Requirements with IDs (cited back to your requirements doc, if any), triggers and near-miss non-triggers, constraints, measurable acceptance criteria. Untestable or open items are flagged, not decided. | `scope.md` |
+| 3. Eval cases | Written before any implementation: normal, edge, invalid input, constraints, negative triggers, multi-turn and multi-skill where relevant. Each case names the requirements it checks. Holdout split. | `cases.md` |
+| 4. Baseline | The same cases without the skill (and with the last release, when changing one), isolated from the skill's files. | `running.md` |
+| 5. Implementation | A short, spec-valid SKILL.md aimed at the failures the baseline showed, with detail in per-task references. | `authoring.md` |
+| 6. Runs | The current version on the cases. Between release candidates only the cases an edit can affect; for a release candidate all of them, against the last release. Stored runs with a matching fingerprint are reused. | `running.md` |
+| 7. Grading | Deterministic checks → execution → rubric judge → human, cheapest reliable first. Pairwise judging only for release candidates. | `grading.md` |
+| 8. Record and analyze | One JSONL record per run, with commit, environment and metrics. Optionally MLflow. Tests matched to the data, or descriptive statistics when the sample is small. | `tracking.md` |
+| 9. Gate and release | Criteria fixed in advance, never weakened to pass. Total cost of quality, not just tokens. Nothing pushed or published without your go-ahead. | `release.md` |
+
+`SKILL.md` holds what must happen at each step: the decisions, the required outputs, and
+four rules that hold throughout. How to do each step lives in its own reference under
+[skill-skill/references/](skill-skill/references/), written to stand alone. An agent can
+then hand a step to a subagent as a single file, and read only the runner recipe for its own
+runtime.
+
+The split took one failed attempt. A first version moved everything into references and
+left SKILL.md as a bare list of links. The agent often skipped the references, so the
+must-do items regressed. The skill now teaches the rule that this taught: an agent reads a
+reference only when it decides to, so whatever it must do even without opening one stays in
+SKILL.md.
 
 ## Evaluation depths
 
@@ -142,8 +153,11 @@ until targeted tests were added.
 | cosmic-ray, mutmut | Mutation testing. cosmic-ray works on native Windows; mutmut needs Linux, macOS or WSL. |
 
 The skill detects what is installed and never installs anything globally without asking.
-The verified commands, formats and known failures for each tool are in
-[references/backends.md](skill-skill/references/backends.md).
+The verified commands, formats and known failures are in one file per runtime under
+[skill-skill/references/](skill-skill/references/): `backend-claude-code.md`,
+`backend-waza.md` (GitHub Copilot only), `backend-promptfoo.md` and `backend-subagents.md`,
+plus `validation.md` for skills-ref and `waza check`. An agent reads only the file for its
+runtime.
 
 The three scripts need Python 3.9 or newer:
 
@@ -192,24 +206,38 @@ private prompts or outputs.
 
 ## Self-evaluation
 
-skill-skill was developed with its own method. The details are in [evals/](evals/): nine
-scenarios, run with no skill (A), the previous release (B) and the current version (C) under
-identical isolated conditions, graded by deterministic checks plus a blinded judge, plus 22
-trigger queries.
+skill-skill was developed with its own method. The details are in [evals/](evals/).
 
-The setup: Claude Code 2.1.331, agent claude-sonnet-5-5, judge claude-opus-5-5, one run per
-arm, November 2026. Results for v0.2.0:
+- **Scenarios.** 11 scenarios, run with no skill (A), the previous release (B) and the
+  current version (C) under identical isolated conditions.
+- **Grading.** Deterministic checks plus a blinded judge.
+- **Triggers.** 22 trigger queries.
 
-| | A: no skill | B: v0.1.0 | C: v0.2.0 |
+The setup: Claude Code 2.1.332, agent claude-sonnet-5-5, judge claude-opus-5-5, one run per
+arm, November 2026. Results for v0.3.0 (**provisional**: Standard depth calls for 3 runs per
+scenario, and those are still owed):
+
+| | A: no skill | B: v0.2.0 | C: v0.3.0 |
 |---|---|---|---|
-| Mean assertion pass rate, 9 scenarios | 68% | 92% | 97% |
-| Blinded pairwise: C preferred over A / B | | | 9 of 9 / 5 of 9 (1 tie) |
-| Model spend, 9 scenarios | $1.78 | $8.64 | $10.37 |
+| Mean assertion pass rate, 11 scenarios | 68% | 92% | 97% |
+| Deterministic checks, 9 pre-existing scenarios | | all passed | equal to B on all 9 |
+| Two scenarios added for v0.3.0 (subagent workflow, small edit) | | 9/11 checks | 11/11 checks |
+| Blinded pairwise: C preferred over B | | | 4 of 11 (sign test p = 0.55) |
+| Model spend, 11 scenarios | $2.85 | $13.32 | $12.73 |
 
-- **C vs A.** C is better by +0.29 on mean score (Wilcoxon p = 0.008, 95% CI [0.15, 0.43]).
-- **C vs B.** The gain is +0.05 and not significant (p = 0.19). v0.2.0 adds optional
-  capabilities more than it fixes v0.1.0.
-- **Triggers.** All 22 queries behaved correctly over 3 runs each.
+- **C vs A.** C is better by +0.29 on mean score (Wilcoxon p = 0.002, 95% CI [0.18, 0.41]).
+- **C vs B.**
+  - The gain is +0.05 and not significant (p = 0.50).
+  - The blinded judge preferred B's work in 7 of 11 scenarios, citing thoroughness in that
+    single run (more edge cases, more tests) rather than broken rules. One run per arm
+    cannot separate that from variance.
+- **Reuse.** Evaluating the final candidate took 4 new agent runs; the other 29 were reused
+  because their fingerprints matched.
+- **Triggers.** Not re-run, because the description did not change. All 22 queries passed
+  for v0.2.0.
+
+v0.2.0 against v0.1.0, for the record: pass rates of 68% for A, 92% for B (v0.1.0) and 97%
+for C (v0.2.0), with C preferred over A in 9 of 9 scenarios.
 
 **Where it helps most.** Without the skill, the agent usually wrote a SKILL.md and stopped,
 with no evals, no baseline and "haven't tested it". With it, the agent:
@@ -234,14 +262,19 @@ Every iteration, the per-scenario numbers and every grader change are in
 - **Format.** Follows the [Agent Skills specification](https://agentskills.io/specification) and validates with `skills-ref`.
 - **Agents.** Works with any agent that loads Agent Skills: Claude Code, Codex, GitHub Copilot, Cursor, OpenCode and others.
 - **Runners.** How much it can run by itself depends on the runtime. Claude Code has the most complete support. Waza drives the Copilot runtime. Other agents can use Promptfoo or subagent-based runs.
-- **Tested on.** Windows 11 with Claude Code 2.1.331, MLflow 3.14 and Python 3.13. Waza 0.42.0 was exercised only with mock runs and `check`.
+- **Tested on.** Windows 11 with Claude Code 2.1.331 and 2.1.332, MLflow 3.14 and Python 3.13. Waza 0.42.0 was exercised only with mock runs and `check`.
 
 ## Known limitations
 
-- **Small self-evaluation.** One trial per scenario per arm, one agent model, one runtime, hand-picked scenarios. Blinded pairwise verdicts flipped between iterations on some scenarios. v0.2.0 has no untouched holdout for its requirement-coverage feature.
+- **Small self-evaluation.**
+  - One trial per scenario per arm, one agent model, one runtime, hand-picked scenarios.
+  - Blinded pairwise verdicts flipped between iterations on some scenarios.
+  - Only two holdout scenarios are left, because two others shaped v0.3.0 and became dev
+    cases. There is no untouched holdout for the requirement-coverage feature.
+- **References are read only when the agent decides to.** The must-do items therefore stay in SKILL.md (see Lifecycle). Detail that lives only in a reference can still be skipped.
 - **Evaluation costs model spend.** Compared with simply writing the skill, it costs about 5–6× in our runs: about $1 for a simple new skill, $1–2 for changing a released one, and $2.4 when tools are missing and need workarounds. Mutation testing adds machine time (about 6 minutes for 187 mutants), not model spend.
 - **Skill-specific metrics.** The agent sometimes builds skill-specific checks into its grader without presenting them to the user as metrics to choose.
-- **Waza needs Copilot.** It has no Claude Code engine, so Claude Code users get `claude plugin eval` or `claude -p` recipes instead. Its `copilot-sdk` engine unpacks about 350 MB into the user profile.
+- **Waza needs Copilot.** It has no Claude Code engine, so Claude Code users get `claude plugin eval` or `claude -p` recipes instead; for them Waza is useful only for `waza check` and `waza spec verify`. Its `copilot-sdk` engine unpacks about 350 MB into the user profile.
 - **Shell-tool evals on native Windows.** `claude plugin eval` cannot grant shell tools there; use WSL or the `claude -p` recipe.
 - **Untested here:** Promptfoo agent providers and Waza live (non-mock) runs. Both are documented from their sources.
 - **Weakest isolation.** Subagent-based baselines in a session that has other skills installed are not fully isolated. The skill says so in its report.

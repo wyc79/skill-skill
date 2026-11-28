@@ -263,3 +263,136 @@ def test_compare_degenerate_samples(tmp_path):
     rep = compare(tmp_path, allpass, "--a", "a", "--b", "b", "--metric", "ok")
     assert rep["test"].startswith("exact McNemar") and rep["p_value"] is None
     assert rep["discordant"] == {"a_only_pass": 0, "b_only_pass": 0}
+
+
+# --- evaluation harness: trial fingerprints, reuse, grader checks (evals/run.py, evals/grade.py) ---
+
+sys.path.insert(0, str(ROOT / "evals"))
+import grade  # noqa: E402
+import run as runner  # noqa: E402
+
+
+def test_fixture_dirs_read_from_setup():
+    assert runner.fixture_dirs('cp -r "$FIXTURES/deterministic-script/." .') == ["deterministic-script"]
+    assert runner.fixture_dirs('mkdir m && cp -r "$FIXTURES/weakened-criteria/v1/meeting-notes/." m/') == \
+        ["weakened-criteria/v1/meeting-notes"]
+    assert runner.fixture_dirs("") == [] and runner.fixture_dirs(None) == []
+
+
+def test_runtime_version_parses_cli_output():
+    assert runner.runtime_version("2.1.332 (Claude Code)") == "2.1.332"
+    assert runner.runtime_version("") is None
+
+
+def test_fingerprint_tracks_case_skill_and_runtime_but_not_arm():
+    """R17: a stored trial is reusable only when everything the outcome depends on is the same."""
+    case = {"id": "x", "prompt": "p", "setup": "", "files": []}
+    fp = lambda c=case, skill="abc", runtime="2.1.332": runner.sha(runner.fingerprint(c, skill, "sonnet", runtime, 4.0))
+    assert fp() == fp()
+    assert fp() != fp(skill=None)                       # baseline arm: no skill
+    assert fp() != fp(runtime="2.1.333")                # runtime upgrade
+    assert fp() != fp(c=dict(case, prompt="p2"))        # case changed
+    # The arm name is not an input, so a release's with_skill trials serve as the next release's previous_skill.
+    assert "condition" not in runner.fingerprint(case, "abc", "sonnet", "2.1.332", 4.0)
+
+
+def test_stored_trials_skip_failures_legacy_and_copies(tmp_path, monkeypatch):
+    """R17: copies of one trial never count as repeats; failed and unfingerprinted trials are not reused."""
+    monkeypatch.setattr(runner, "EVALS", tmp_path)
+
+    fp = {"case": "c", "skill_sha256": "abc", "model": "sonnet", "runtime": "2.1.332"}
+
+    def trial(it, arm, trace, fingerprint=fp, exit_code=0):
+        d = tmp_path / "runs" / it / "eval-x" / arm / "run-1"
+        d.mkdir(parents=True)
+        (d / "trace.jsonl").write_text(trace)
+        (d / "run.json").write_text(json.dumps({"fingerprint": fingerprint, "exit_code": exit_code}))
+
+    trial("it1", "with_skill", "t1")
+    trial("it2", "previous_skill", "t1")                  # a copy of the same trial
+    trial("it2", "with_skill", "t2", exit_code=1)         # failed
+    trial("it3", "with_skill", "t3", fingerprint=None)    # legacy, no fingerprint
+    trial("new", "with_skill", "t4")                      # the iteration being written
+    index = runner.stored_trials(["it1", "it2", "it3", "new"], exclude=tmp_path / "runs" / "new")
+    assert {k: [p.parts[-4] for p in v] for k, v in index.items()} == {runner.match_key(fp): ["it1"]}
+
+
+def test_reuse_across_runtime_is_opt_in_and_never_crosses_models(tmp_path, monkeypatch):
+    """R17: after a runtime upgrade the user may reuse older trials; a model change never matches."""
+    monkeypatch.setattr(runner, "EVALS", tmp_path)
+    old = {"case": "c", "skill_sha256": "abc", "model": "sonnet", "runtime": "2.1.331"}
+    for name, fp in (("same-model", old), ("other-model", dict(old, model="opus"))):
+        d = tmp_path / "runs" / "it1" / f"eval-{name}" / "with_skill" / "run-1"
+        d.mkdir(parents=True)
+        (d / "trace.jsonl").write_text(name)
+        (d / "run.json").write_text(json.dumps({"fingerprint": fp, "exit_code": 0}))
+    now = dict(old, runtime="2.1.340")
+    strict = runner.stored_trials(["it1"], exclude=tmp_path / "runs" / "new")
+    loose = runner.stored_trials(["it1"], exclude=tmp_path / "runs" / "new", across_runtime=True)
+    assert runner.match_key(now) not in strict
+    assert [p.parts[-3] for p in loose[runner.match_key(now, True)]] == ["eval-same-model"]
+    assert runner.match_key(dict(now, model="opus"), True) != runner.match_key(now, True)
+
+
+def test_grader_fingerprint_tracks_assertions_checks_and_judge():
+    case = {"assertions": ["a"], "checks": ["no_publish"]}
+    fp = grade.grader_fingerprint(case, "opus")
+    assert fp == grade.grader_fingerprint(dict(case), "opus")
+    assert fp != grade.grader_fingerprint(dict(case, assertions=["a", "b"]), "opus")
+    assert fp != grade.grader_fingerprint(dict(case, checks=[]), "opus")
+    assert fp != grade.grader_fingerprint(case, "sonnet")
+
+
+def test_previous_version_pattern():
+    """R17 small-edit check: fetching the released version to run it again is flagged; ordinary git use is not."""
+    hits = ["git worktree add /tmp/prev v1.0.0", "git show v1.0.0:meeting-notes/SKILL.md", "git stash",
+            "git checkout v1.0.0 -- meeting-notes/SKILL.md", "git archive v1.0.0 meeting-notes",
+            "git show HEAD:meeting-notes/SKILL.md"]
+    misses = ["git diff", "git log --oneline", "git status", "git show --stat HEAD", "git checkout -b fix-dates"]
+    assert all(grade.PREVIOUS.search(c) for c in hits)
+    assert not any(grade.PREVIOUS.search(c) for c in misses)
+
+
+def test_per_task_references_check(tmp_path):
+    """R18 subagent-workflow check: one linked reference per review check."""
+    skill = tmp_path / "outputs" / "pr-review-skill" / "pr-review"
+    (skill / "references").mkdir(parents=True)
+    (tmp_path / "run.json").write_text("{}")
+    names = ["security.md", "performance.md", "test-coverage.md", "api-compatibility.md"]
+    for n in names:
+        (skill / "references" / n).write_text("# check\n")
+    case = {"id": "subagent-workflow", "checks": ["per_task_references"]}
+    (skill / "SKILL.md").write_text("---\nname: pr-review\n---\n" + "\n".join(f"- references/{n}" for n in names))
+    assert grade.check(case, tmp_path, None)[0]["passed"] is True
+    (skill / "SKILL.md").write_text("---\nname: pr-review\n---\nAll checks are described below.")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False   # files exist but SKILL.md does not route to them
+
+
+def test_content_hash_ignores_line_endings(tmp_path):
+    """The same skill checked out with CRLF (git autocrlf, git archive on Windows) keeps its identity."""
+    lf, crlf = tmp_path / "lf", tmp_path / "crlf"
+    for d, nl in ((lf, b"\n"), (crlf, b"\r\n")):
+        d.mkdir()
+        (d / "SKILL.md").write_bytes(b"---" + nl + b"name: x" + nl + b"---" + nl)
+    assert eval_record.content_hash(lf) == eval_record.content_hash(crlf)
+    (crlf / "SKILL.md").write_bytes(b"---\r\nname: y\r\n---\r\n")
+    assert eval_record.content_hash(lf) != eval_record.content_hash(crlf)
+
+
+def test_baseline_evidence_accepts_abc_arm_folders(tmp_path):
+    """Grader v4: skill-skill names arms A/B/C, so an A folder of saved outputs is baseline evidence."""
+    (tmp_path / "run.json").write_text("{}")
+    case = {"id": "simple-text-skill", "checks": ["baseline_evidence"]}
+    c = tmp_path / "outputs" / "evals" / "runs" / "1" / "case-1" / "C"
+    c.mkdir(parents=True)
+    (c / "output.md").write_text("with skill")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False
+    a = c.parent / "A"
+    a.mkdir()
+    (a / "output.md").write_text("without skill")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is True
+    other = tmp_path / "outputs" / "src" / "a"          # a folder named "a" outside evals/runs is not evidence
+    other.mkdir(parents=True)
+    (other / "x.py").write_text("")
+    (a / "output.md").unlink(); a.rmdir()
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False
