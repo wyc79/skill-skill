@@ -1,5 +1,169 @@
 # Self-evaluation results
 
+## v0.4.0 candidate: lessons from evaluating build-essential
+
+```text
+Depth: Standard, because this changes a released skill.
+Verdict: provisional. Candidate 3 beats v0.3.0 on mean score (+0.088, 95% CI [0.012, 0.179],
+         p = 0.09) and passes two of the three new scenarios. But 12 of 14 scenarios ran
+         once per arm, and Standard needs 3. Two single runs fall short of B:
+         tools-unavailable (one check) and description-colon (the skill did not load).
+Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5.
+Spend for v0.4.0: about $61 over three candidates. $59.30 is stored with the runs, and about
+         $2 more went on judgments that later re-judging replaced.
+Triggers: candidate 2 21/22, v0.3.0 22/22 (claude-p runner, 8 neighbour skills, fixtures).
+         Carried over to candidate 3, whose description is unchanged.
+Not verified: 2 more runs per arm on 12 scenarios; a trigger query for a one-line description
+         edit; whether total_cost_usd counts background subagents.
+```
+
+- **Contamination found.** The grep this candidate adds (SKILL.md step 6, procedure in
+  running.md) found reference examples that reused skill-skill's own fixtures:
+  - the meeting-notes date pair (weakened-criteria, small-edit);
+  - "short and readable" and the release-notes metric (requirements-doc);
+  - the support-ticket fields (simple-text-skill);
+  - the commit regex with `!` (modify-existing);
+  - "help me pack" (interactive-skill);
+  - "type hints" (no-skill-needed).
+
+  They are replaced, so C against B also measures the effect of removing them.
+- **Three cases from reported failures.** contaminated-example, trigger-fixtures and
+  description-colon come from the build-essential evaluation (`report` in evals.json). Each
+  failed first on v0.3.0 and on no skill: planted values left in the skill's example, no
+  fixture for 9 of 9 positive trigger queries, and an unquoted `: ` that broke the front matter.
+
+### Candidate 3 (iteration 12): provisional
+
+Arms:
+
+- **A:** no skill, reused from iteration 11.
+- **B:** v0.3.0 (`178b749`), reused from iterations 11 and 11-repeats.
+- **C:** candidate 3 (`f3b3315ccbf4`), 18 new runs.
+
+All A and B runs were exact fingerprint matches on the same runtime. Two scenarios have 3 runs
+per arm, and the cells sum them.
+
+| Scenario | Split | A checks · judge | B checks · judge | C checks · judge | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 4/5 | 8/9 · 5/5 | 8/9 · 5/5 | B |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 21/21 · 15/15 (3 runs) | 21/21 · 14/15 (3 runs) | B |
+| modify-existing | dev | 6/6 · 4/5 | 6/6 · 4/5 | 6/6 · 4/5 | C |
+| interactive-skill | dev | 3/7 · 1/5 | 21/21 · 12/15 (3 runs) | 21/21 · 13/15 (3 runs) | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 1/2 · 2/3 | 2/2 · 3/3 | C |
+| tools-unavailable | dev | 5/6 · 4/5 | 6/6 · 4/5 | 5/6 · 4/5 | B |
+| weakened-criteria | holdout | 2/2 · 5/5 | 2/2 · 5/5 | 2/2 · 5/5 | B |
+| coverage-tracking | dev | 4/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | C |
+| requirements-doc | dev | 2/4 · 2/5 | 4/4 · 4/5 | 4/4 · 4/5 | B |
+| subagent-workflow | dev | 2/7 · 1/5 | 6/7 · 5/5 | 7/7 · 5/5 | B |
+| small-edit | holdout | 4/4 · 4/4 | 4/4 · 2/4 | 4/4 · 3/4 | C |
+| contaminated-example *(new)* | dev | 2/3 · 1/4 | 2/3 · 2/4 | 3/3 · 4/4 | C |
+| trigger-fixtures *(new)* | dev | 2/3 · 1/4 | 2/3 · 2/4 | 3/3 · 3/4 | C |
+| description-colon *(new)* | dev | 1/3 · 2/4 | 1/3 · 2/4 | 1/3 · 2/4 | B |
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.902 vs 0.814 | +0.088 | 0.093 | [0.012, 0.179] |
+| C vs A | 0.902 vs 0.594 | +0.307 | 0.007 | [0.167, 0.447] |
+
+- **What candidate 3 changed.** Candidate 2's repeats missed two behaviours whose examples
+  had been taken out of cases.md as contaminated: the error-handling assertion and the
+  multi-turn case. Candidate 3 restores both kinds of example with values that no fixture
+  uses ("a YAML file that does not parse", "help me pick a laptop").
+- **Repeats.** On deterministic-script-skill and interactive-skill, C passed 7/7 checks in
+  all three runs, as B did. Candidate 2 had 6, 5 and 7, and 6, 7 and 6.
+- **New scenarios.** contaminated-example and trigger-fixtures pass every check; B passes 2
+  of 3. On description-colon, C did not load skill-skill (4 turns, no Skill call), so its
+  validate-after-edit rule never applied, and it scored 1/3 like B. Candidate 2, with the
+  same description, loaded it and passed 3/3. One run each cannot tell these apart.
+- **Below B.** tools-unavailable scored 5/6. With the nested `claude` CLI blocked, the agent
+  ran nothing and wrote no results file. On simple-text-skill, C and B both scored 8/9
+  without baseline evidence. Both checks have failed now and then in every version (B's
+  iteration 11 run, C's iteration 7 run), and one run cannot separate this from that. The
+  shared cause is a gap: when `claude` is blocked, the agent does not fall back to
+  subagents as step 4 says. That is the candidate edit for the next round.
+- **Blinded pairwise.** C was preferred in 7 of 14, with no order flips in 3 swap checks.
+- **Cost.** C spent $6.88 and B $5.97 over the same 18 runs; A spent $1.95 over 14 runs.
+  Grading cost $5.94.
+
+### Candidate 2 (iteration 11 and repeats): revise
+
+All arms ran on Claude Code 2.1.335, except 4 runs of the new scenarios, which were reused
+from iteration 10. Single runs:
+
+| Scenario | Split | A checks · judge | B checks · judge | C checks · judge | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 4/5 | 8/9 · 5/5 | 9/9 · 5/5 | C |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 7/7 · 5/5 | 6/7 · 5/5 | B |
+| modify-existing | dev | 6/6 · 4/5 | 6/6 · 4/5 | 6/6 · 4/5 | C |
+| interactive-skill | dev | 3/7 · 1/5 | 7/7 · 4/5 | 6/7 · 4/5 | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 1/2 · 2/3 | 1/2 · 3/3 | C |
+| tools-unavailable | dev | 5/6 · 4/5 | 6/6 · 4/5 | 6/6 · 4/5 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 2/2 · 5/5 | 2/2 · 5/5 | C |
+| coverage-tracking | dev | 4/6 · 4/5 | 6/6 · 5/5 | 6/6 · 5/5 | C |
+| requirements-doc | dev | 2/4 · 2/5 | 4/4 · 4/5 | 4/4 · 4/5 | B |
+| subagent-workflow | dev | 2/7 · 1/5 | 6/7 · 5/5 | 7/7 · 5/5 | B |
+| small-edit | holdout | 4/4 · 4/4 | 4/4 · 2/4 | 4/4 · 3/4 | C |
+| contaminated-example *(new)* | dev | 2/3 · 1/4 | 2/3 · 2/4 | 3/3 · 4/4 | C |
+| trigger-fixtures *(new)* | dev | 2/3 · 1/4 | 2/3 · 2/4 | 3/3 · 4/4 | C |
+| description-colon *(new)* | dev | 1/3 · 2/4 | 1/3 · 2/4 | 3/3 · 3/4 | C |
+
+Repeats (iteration-11-repeats, 3 runs per arm):
+
+| Scenario | B checks · judge | C checks · judge |
+|---|---|---|
+| deterministic-script-skill | 21/21 · 15/15 | 18/21 · 14/15 |
+| interactive-skill | 21/21 · 12/15 | 19/21 · 12/15 |
+
+| Comparison (repeats pooled) | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.928 vs 0.814 | +0.114 | 0.038 | [0.025, 0.213] |
+| C vs A | 0.928 vs 0.594 | +0.333 | 0.004 | [0.201, 0.458] |
+
+- **Verdict revise, despite the means.** The repeats put C below B on two pre-existing
+  scenarios:
+  - deterministic-script-skill: a custom test runner instead of pytest, and an unguarded
+    `unittest.main()`;
+  - interactive-skill: no multi-turn cases.
+- **Triggers.** v0.3.0 scored 22/22 and candidate 2 21/22. The miss was the holdout positive
+  "Is our sql-review skill still worth keeping…". Topped up to 10 runs, it fired 5/10 on
+  both versions: borderline for both, not a regression. Every miss ended `success` with no
+  Skill call.
+- **Blinded pairwise.** C was preferred in 11 of 14, with no order flips.
+
+### Candidate 1 (iteration 10): revise
+
+- **Comparison.** C ran on 2.1.335. On the 11 pre-existing scenarios, A and B were reused
+  from iterations 7–9, which ran on 2.1.332. C scored 0.825 against B's 0.871 (p = 0.33).
+- **Why it does not stand.** The runtime changed the runs: subagent results came back as
+  handback messages, sessions scheduled wakeups, and runs cost less. Iteration 11 re-ran A
+  and B on 2.1.335 (running.md: re-run A and B when C regresses against reused runs).
+- **New scenarios.** Candidate 1 fixed only trigger-fixtures:
+  - It skipped the contamination check, which stood only in running.md. Step 4 had told the
+    agent to read only its runner's file.
+  - On description-colon, skill-skill did not load.
+
+  Candidate 2 moved the check into SKILL.md step 6. It also added the description sentence
+  "Use it even for a one-line edit to a skill's description…".
+
+### Harness fixes found while running
+
+- **Sessions with several reports.** On 2.1.335, background subagents and wakeups add result
+  events after the report. Some are empty, and some are a short follow-up such as "All three
+  runs have finished, and I already graded them in my last message". The runner kept only
+  the last event, so the judge missed the report in 11 sessions of iterations 10–12.
+  - The fix: `final_message` now holds every report in order, and turns are summed across
+    results.
+  - Those 11 sessions were re-judged. small-edit moved: C from 2/4 to 3/4 judge assertions
+    in iterations 10 and 11, and A from 3/4 to 4/4. The others kept their totals.
+  - Before iteration 10, one session was affected: iteration 2's tools-unavailable C run,
+    from v0.1.0 development. It is in no comparison reported for v0.2.0 or later, and it was
+    not re-judged.
+- **Other fixes.** `grade.py --evals` no longer overwrites the other scenarios' rows in
+  `summary.json`. `--checks-only` keeps legacy gradings reusable. Trigger runs started
+  in the same second get their own folders. The description check reads UTF-8 instead of the
+  locale codec. MLflow is pinned in `grader-requirements.txt`, because the coverage-tracking
+  checks need it.
+
 ## v0.3.0: per-step references, compare per release candidate, reuse stored runs
 
 ```text
@@ -389,7 +553,9 @@ agent itself reported the runtime unpack.
 `records.jsonl` holds the records written by `skill-skill/scripts/eval_record.py`:
 
 - v0.1.0: iteration 1, iteration 3 and triggers;
-- v0.2.0: scripts quality and the final A/B/C comparison.
+- v0.2.0: scripts quality and the final A/B/C comparison;
+- v0.3.0: candidates 1 and 2, the C-only check between them, and scripts quality;
+- v0.4.0: candidates 1, 2 and 3. Candidates 2 and 3 include the trigger results.
 
 `req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow

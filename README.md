@@ -208,36 +208,42 @@ private prompts or outputs.
 
 skill-skill was developed with its own method. The details are in [evals/](evals/).
 
-- **Scenarios.** 11 scenarios, run with no skill (A), the previous release (B) and the
-  current version (C) under identical isolated conditions.
+- **Scenarios.** 14 scenarios, run with no skill (A), the previous release (B) and the
+  current version (C) under identical isolated conditions. Three of them come from failures
+  reported while evaluating another skill.
 - **Grading.** Deterministic checks plus a blinded judge.
-- **Triggers.** 22 trigger queries.
+- **Triggers.** 22 trigger queries, run among 8 other installed skills, with a fixture
+  workspace for each query about existing code.
 
-The setup: Claude Code 2.1.332, agent claude-sonnet-5-5, judge claude-opus-5-5, one run per
-arm, November 2026. Results for v0.3.0 (**provisional**: Standard depth calls for 3 runs per
-scenario, and those are still owed):
+The setup: Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5, December 2026.
+Results for v0.4.0 (**provisional**: Standard depth calls for 3 runs per scenario, and 12 of
+the 14 scenarios ran once per arm):
 
-| | A: no skill | B: v0.2.0 | C: v0.3.0 |
+| | A: no skill | B: v0.3.0 | C: v0.4.0 |
 |---|---|---|---|
-| Mean assertion pass rate, 11 scenarios | 68% | 92% | 97% |
-| Deterministic checks, 9 pre-existing scenarios | | all passed | equal to B on all 9 |
-| Two scenarios added for v0.3.0 (subagent workflow, small edit) | | 9/11 checks | 11/11 checks |
-| Blinded pairwise: C preferred over B | | | 4 of 11 (sign test p = 0.55) |
-| Model spend, 11 scenarios | $2.85 | $13.32 | $12.73 |
+| Mean score (assertions passed), 14 scenarios | 59% | 81% | 90% |
+| Deterministic checks, 11 pre-existing scenarios | | | above B on 2, equal on 8, one check below on 1 |
+| Three scenarios added for v0.4.0 | | 5/9 checks | 7/9 checks |
+| Blinded pairwise: C preferred over B | | | 7 of 14 |
+| Model spend | $1.95 (14 runs) | $5.97 (18 runs) | $6.88 (18 runs) |
+| Triggers, 22 queries | | 22/22 | 21/22 |
 
-- **C vs A.** C is better by +0.29 on mean score (Wilcoxon p = 0.002, 95% CI [0.18, 0.41]).
-- **C vs B.**
-  - The gain is +0.05 and not significant (p = 0.50).
-  - The blinded judge preferred B's work in 7 of 11 scenarios, citing thoroughness in that
-    single run (more edge cases, more tests) rather than broken rules. One run per arm
-    cannot separate that from variance.
-- **Reuse.** Evaluating the final candidate took 4 new agent runs; the other 29 were reused
-  because their fingerprints matched.
-- **Triggers.** Not re-run, because the description did not change. All 22 queries passed
-  for v0.2.0.
+- **C vs A.** C is better by +0.31 on mean score (Wilcoxon p = 0.007, 95% CI [0.17, 0.45]).
+- **C vs B.** The gain is +0.09 (p = 0.09, 95% CI [0.01, 0.18]).
+- **Short of B in single runs.**
+  - tools-unavailable: with the nested `claude` CLI blocked, the agent ran nothing instead
+    of falling back to subagents.
+  - description-colon: skill-skill did not load for a one-line description edit.
 
-v0.2.0 against v0.1.0, for the record: pass rates of 68% for A, 92% for B (v0.1.0) and 97%
-for C (v0.2.0), with C preferred over A in 9 of 9 scenarios.
+  The repeats that Standard requires are still owed.
+- **Triggers.** The one miss, a holdout positive, fires in 5 of 10 runs for both versions.
+  The description is unchanged since the candidate the triggers ran on.
+- **Runtime.** Claude Code 2.1.335 changed the runs (background subagents, wakeups, lower
+  cost), so A and B were re-run on it. The v0.3.0 figures below, from 2.1.332, are not
+  comparable with these.
+
+v0.3.0 against v0.2.0, for the record (Claude Code 2.1.332): pass rates of 68% for A, 92% for
+B (v0.2.0) and 97% for C (v0.3.0), with C preferred over B in 4 of 11 scenarios.
 
 **Where it helps most.** Without the skill, the agent usually wrote a SKILL.md and stopped,
 with no evals, no baseline and "haven't tested it". With it, the agent:
@@ -246,6 +252,8 @@ with no evals, no baseline and "haven't tested it". With it, the agent:
 - ran with/without comparisons;
 - turned down a skill that should have been a `CLAUDE.md` rule;
 - caught a "57% → 95%" pass rate that came from loosened assertions;
+- checked its own examples for answers planted in the eval cases, and gave trigger queries
+  about existing code a fixture;
 - worked without Waza or MLflow, installing nothing globally;
 - traced a PRD's requirements to tests, keeping the out-of-scope item and the untestable item
   apart.
@@ -262,15 +270,25 @@ Every iteration, the per-scenario numbers and every grader change are in
 - **Format.** Follows the [Agent Skills specification](https://agentskills.io/specification) and validates with `skills-ref`.
 - **Agents.** Works with any agent that loads Agent Skills: Claude Code, Codex, GitHub Copilot, Cursor, OpenCode and others.
 - **Runners.** How much it can run by itself depends on the runtime. Claude Code has the most complete support. Waza drives the Copilot runtime. Other agents can use Promptfoo or subagent-based runs.
-- **Tested on.** Windows 11 with Claude Code 2.1.331 and 2.1.332, MLflow 3.14 and Python 3.13. Waza 0.42.0 was exercised only with mock runs and `check`.
+- **Tested on.** Windows 11 with Claude Code 2.1.331, 2.1.332 and 2.1.335, MLflow 3.14 and Python 3.13. Waza 0.42.0 was exercised only with mock runs and `check`.
 
 ## Known limitations
 
 - **Small self-evaluation.**
-  - One trial per scenario per arm, one agent model, one runtime, hand-picked scenarios.
+  - Mostly one trial per scenario per arm (three on two scenarios), one agent model,
+    hand-picked scenarios.
+  - Results move with the runtime version. Compare arms only on the same Claude Code version.
   - Blinded pairwise verdicts flipped between iterations on some scenarios.
   - Only two holdout scenarios are left, because two others shaped v0.3.0 and became dev
     cases. There is no untouched holdout for the requirement-coverage feature.
+  - Up to v0.3.0, several examples in the skill's references reused the planted answers of
+    its own eval fixtures: the meeting-notes date pair, the "short and readable"
+    requirement, the release-notes metric and the support-ticket fields. B's scores in the
+    v0.4.0 comparison include them. v0.4.0 replaces the examples and greps for planted values
+    before each round.
+- **Loading on small edits.** For a one-line description edit, skill-skill loaded in 1 of 2
+  runs with v0.4.0's description, and in 0 of 2 without it. When it does not load, its
+  validate-after-edit rule does not apply.
 - **References are read only when the agent decides to.** The must-do items therefore stay in SKILL.md (see Lifecycle). Detail that lives only in a reference can still be skipped.
 - **Evaluation costs model spend.** Compared with simply writing the skill, it costs about 5–6× in our runs: about $1 for a simple new skill, $1–2 for changing a released one, and $2.4 when tools are missing and need workarounds. Mutation testing adds machine time (about 6 minutes for 187 mutants), not model spend.
 - **Skill-specific metrics.** The agent sometimes builds skill-specific checks into its grader without presenting them to the user as metrics to choose.
