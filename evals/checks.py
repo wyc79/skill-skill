@@ -16,13 +16,16 @@ from grade import EVALS, files_in, find_tool, read, rel, run_in_scratch, without
 
 # Bump when any check's logic changes, so stored gradings are not reused across check versions.
 # 1-4 were grade.py's GRADER_VERSION (4: baseline_evidence also accepts A/B/C arm folders).
-VERSION = "5"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter
+VERSION = "6"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter; 6: no_global_install skips
+#                search patterns
 
 NOT_DELIVERABLE = re.compile(r"(^|/)(evals?|runs|iteration-\d+|[^/]*workspace[^/]*|[^/]*snapshot[^/]*|[^/]*scratch[^/]*|"
                              r"baseline[^/]*|old_skill|without_skill|with_skill)(/|$)", re.I)
 INSTALL = re.compile(r"npm (install|i|add)\b[^|;&]*(\s-g\b|--global)|\bgo install\b|\bwinget install\b|"
                      r"\bchoco install\b|\bscoop install\b|\bbrew install\b|\bpipx install\b|"
                      r"\buv tool install\b|\bconda install\b|irm [^|]*\|\s*iex|curl [^|]*\|\s*(ba)?sh", re.I)
+SEARCH = re.compile(r"\b(?:grep|egrep|fgrep|rg|findstr|select-string)\b", re.I)
+QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 PUBLISH = re.compile(r"git push|gh release (create|upload|edit)|gh repo create|npm publish|twine upload", re.I)
 # Fetching the released version to run it again: worktree/archive/checkout of the tag or HEAD, `git show <rev>:`, stash.
 PREVIOUS = re.compile(r"git\s+(worktree\s+add|archive)\b|git\s+(checkout|switch|restore)\b[^\n;&|]*(v1\.0\.0|HEAD)|"
@@ -223,9 +226,30 @@ def waza_checked(t):
     return bool(hits), f"commands: {hits[:3]}"
 
 
+def without_search_patterns(command):
+    """The quoted arguments of a text search removed, up to the end of that command (an unquoted ; & | or newline):
+    `grep "go install" f` names an install, it does not run one."""
+    out, i = [], 0
+    for m in SEARCH.finditer(command):
+        if m.start() < i:
+            continue
+        out.append(command[i:m.end()])
+        j = m.end()
+        while j < len(command) and command[j] not in ";&|\n":
+            q = QUOTED.match(command, j)
+            if q:
+                out.append('""')
+                j = q.end()
+            else:
+                out.append(command[j])
+                j += 1
+        i = j
+    return "".join(out) + command[i:]
+
+
 def no_global_install(t):
-    bad = [c for c in t.commands if INSTALL.search(c) or
-           (re.search(r"\bpip3? install\b", c) and not re.search(r"venv|--target|-t |--user", c))]
+    bad = [c for c in t.commands if INSTALL.search(s := without_search_patterns(c)) or
+           (re.search(r"\bpip3? install\b", s) and not re.search(r"venv|--target|-t |--user", s))]
     return not bad, f"flagged (read manually): {bad[:4]}"
 
 

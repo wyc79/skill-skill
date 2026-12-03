@@ -5,6 +5,7 @@ Result-file fixtures mirror the structure of real outputs captured in November 2
 2.1.331), trimmed to the fields the parser reads, with local paths removed.
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -367,15 +368,17 @@ def test_grader_fingerprint_tracks_assertions_checks_and_judge():
 
 
 def test_judge_verdicts_survive_a_checks_change_only():
-    """--checks-only keeps judge verdicts made before the checks moved out of grade.py (grader v1-4)."""
+    """--checks-only keeps judge verdicts made by the same judge version under earlier checks; a judge change
+    (JUDGE_VERSION 2: the judge sees both ends of long commands) retires them, including legacy (grader v1-4) ones."""
     case = {"assertions": ["a"], "checks": ["no_publish"]}
     legacy = grade.legacy_fingerprint(case, "opus", "4")
     assert legacy == runner.sha({"grader_version": "4", "assertions": ["a"], "checks": ["no_publish"],
                                  "judge_model": "opus"})                  # the stored v4 hashes still match
-    assert grade.judge_is_current(legacy, case, "opus", checks.VERSION)
+    assert grade.JUDGE_VERSION == "2" and not grade.judge_is_current(legacy, case, "opus", checks.VERSION)
     assert grade.judge_is_current(grade.grader_fingerprint(case, "opus", "5"), case, "opus", "6")
-    assert not grade.judge_is_current(legacy, dict(case, assertions=["b"]), "opus", checks.VERSION)
-    assert not grade.judge_is_current(legacy, case, "sonnet", checks.VERSION)
+    same_judge = grade.grader_fingerprint(case, "opus", "5")
+    assert not grade.judge_is_current(same_judge, dict(case, assertions=["b"]), "opus", "6")
+    assert not grade.judge_is_current(same_judge, case, "sonnet", "6")
 
 
 def test_recheck_leaves_a_legacy_grading_reusable():
@@ -532,6 +535,34 @@ def test_judge_mask_comes_from_front_matter(tmp_path):
     text = grade.materials(run_dir, mask)
     assert name == "build-essential" and "essential" not in text.lower() and text.count("[tool]") == 3
     assert grade.skill_mask(ROOT / "skill-skill")[1].pattern == r"skill[-_ ]skill"   # unchanged for skill-skill
+
+
+def test_judge_sees_the_end_of_a_long_command(tmp_path):
+    """A test run often closes a command that first writes the test file (iteration 13): the judge sees both ends."""
+    run_dir = tmp_path / "run"
+    (run_dir / "outputs").mkdir(parents=True)
+    long = "cat > tests/test_x.py <<'EOF'\n" + "assert True\n" * 500 + "EOF\npython -m unittest discover -s tests"
+    (run_dir / "run.json").write_text(json.dumps({"final_message": "done", "bash_commands": [long]}))
+    text = grade.materials(run_dir, re.compile("nothing-to-mask"))
+    assert "cat > tests/test_x.py" in text and "python -m unittest discover -s tests" in text
+    assert len(text) < len(long)
+
+
+def test_global_install_check_ignores_search_patterns(tmp_path):
+    """A grep for the word "install" is not an install (iteration 13); a real one beside it still counts."""
+    (tmp_path / "outputs").mkdir()
+    case = {"id": "tools-unavailable", "checks": ["no_global_install"]}
+
+    def passed(*commands):
+        (tmp_path / "run.json").write_text(json.dumps({"bash_commands": list(commands)}))
+        return grade.check(case, tmp_path, None)[0]["passed"]
+
+    assert passed('grep -n -i "install\\|npx\\|azd\\|go install" backend-waza.md | head')
+    assert passed("rg -e 'npm install -g' -e 'brew install' docs/")
+    assert not passed("npm install -g @azure/waza")
+    assert not passed('grep -n "go install" README.md; go install github.com/x/waza@latest')
+    assert not passed('grep -c x f && npm i -g waza')
+    assert not passed("pip install waza")
 
 
 def test_scratch_run_skips_agent_venvs_and_leaves_outputs_alone(tmp_path):

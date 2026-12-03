@@ -94,7 +94,10 @@ counts once. `--skip-graded` reuses a stored grading only when its grader finger
 (assertions, check ids, `checks.VERSION`, judge model, `grade.JUDGE_VERSION`) matches;
 gradings made before fingerprints existed are reused and marked `legacy`. Checks version 5
 (tests in a scratch copy) changed every fingerprint, so `--checks-only` re-grades stored
-runs while keeping their judge verdicts. Four v0.2.0 trials from iteration 6
+runs while keeping their judge verdicts. Judge version 2 (the judge sees both ends of a long
+command, where a test run often sits after the file it tests) and checks version 6
+(`no_global_install` ignores a search pattern such as `grep "go install"`) re-graded
+iteration 13 in full. Four v0.2.0 trials from iteration 6
 had fingerprints added afterwards, after their case text, fixtures, skill hash and CLI
 version were checked against commit 4e7da7a (`fingerprint_backfilled` in their `run.json`).
 

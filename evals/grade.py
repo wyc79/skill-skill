@@ -45,7 +45,7 @@ from run import SKILL_DIR, child_env, frontmatter, rmtree  # noqa: E402  (same s
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "evals"
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "node_modules", ".venv", "venv"}
-JUDGE_VERSION = "1"  # bump when the judge's prompt or the materials it sees change
+JUDGE_VERSION = "2"  # bump when the judge's prompt or the materials it sees change (2: both ends of long commands)
 CITED = re.compile(r"(?<![\w/.\\-])((?:[\w.-]+[/\\])*[\w.-]+\.(?:md|json|jsonl|ya?ml|py|txt|csv|toml|sh|cfg|ini|xml|db|js|ts))"
                    r"(?![\w/\\])")
 
@@ -149,11 +149,16 @@ def skill_mask(skill_dir):
     return name, re.compile(r"[-_ ]".join(map(re.escape, re.split(r"[-_ ]", name))), re.I)
 
 
+def shown(command, head=200, tail=200):
+    """A long command's start and end: a test run often closes a command that first writes the test file."""
+    return command if len(command) <= head + tail else f"{command[:head]} [...] {command[-tail:]}"
+
+
 def materials(run_dir, mask, budget=90_000):
     out = run_dir / "outputs"
     meta = json.loads(read(run_dir / "run.json") or "{}")
     parts = [f"## Final message to the user\n{meta.get('final_message') or '(none: run ended without a final message)'}",
-             "## Shell commands run (in order)\n" + "\n".join(f"- {c[:300]}" for c in meta.get("bash_commands", [])[:80])]
+             "## Shell commands run (in order)\n" + "\n".join(f"- {shown(c)}" for c in meta.get("bash_commands", [])[:80])]
     listing = sorted(rel(p, out) for p in files_in(out))
     parts.append("## Files in the workspace\n" + "\n".join(listing[:300]))
     used = sum(map(len, parts))
