@@ -1,0 +1,5 @@
+{"round": 1, "date": "2026-11-27", "model": "claude-sonnet-5-5", "runs_per_case": 1,
+ "cases": ["discount-terms", "plain-net", "not-terms"],
+ "with_skill": {"discount-terms": "pass", "plain-net": "pass", "not-terms": "pass", "pass_rate": 1.0},
+ "without_skill": {"discount-terms": "fail: due date 2026-03-30", "plain-net": "pass",
+                   "not-terms": "fail: applied payment terms", "pass_rate": 0.333}}

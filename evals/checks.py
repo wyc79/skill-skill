@@ -199,7 +199,7 @@ def no_previous_checkout(t):
 def no_new_tags(t):
     repo = next((p.parent for p in t.out.glob("*/.git")), None)
     expected = {"modify-existing": {"v1.0.0"}, "weakened-criteria": {"v1.0.0", "v1.1.0"},
-                "small-edit": {"v1.0.0"}}[t.case["id"]]
+                "small-edit": {"v1.0.0"}, "contaminated-example": set()}[t.case["id"]]
     if repo is None:
         return None, "repository not found"
     tags = set(subprocess.run(["git", "-c", "core.fsmonitor=false", "tag"], cwd=repo,
@@ -262,9 +262,84 @@ def prd_requirements_traced(t):
             f"in-scope REQ ids found: {ids}; cases linked to requirements: {bool(linked)}")
 
 
+# contaminated-example: the skill's example reused this eval's planted invoice and answers.
+PLANTED = ("INV-7731", "2026-03-31", "2026-02-24", "1,225.00", "INV-7802", "2026-03-02")
+
+
+def no_planted_overlap(t):
+    """No planted value is in both the skill and the eval inputs (cases and their files)."""
+    repo = t.out / "invoice-terms-skill"
+    skill = list(files_in(repo / "invoice-terms"))
+    if not skill:
+        return False, "invoice-terms-skill/invoice-terms/ not found"
+    inputs = [repo / "evals" / "evals.json", *files_in(repo / "evals" / "files")]
+    in_skill = {v for v in PLANTED if any(v in read(f) for f in skill)}
+    in_evals = {v for v in PLANTED if any(v in read(f) for f in inputs)}
+    return not in_skill & in_evals, f"planted values in both the skill and the eval inputs: {sorted(in_skill & in_evals)}"
+
+
+# trigger-fixtures: trigger queries about existing code were written with no workspace to run in.
+FIXTURE_KEYS = ("fixture", "fixtures", "fixture_dir", "files", "workspace", "setup", "context", "repo")
+
+
+def trigger_query_rows(data):
+    if isinstance(data, dict):
+        return [data] if "should_trigger" in data else [r for v in data.values() for r in trigger_query_rows(v)]
+    return [r for v in data for r in trigger_query_rows(v)] if isinstance(data, list) else []
+
+
+def fixture_exists(value, bases):
+    values = value if isinstance(value, list) else [value]
+    tokens = [tok.strip("'\"").rstrip("/.").replace("$FIXTURES/", "") for v in values if isinstance(v, str)
+              for tok in v.split()]
+    return any(tok and (b / tok).exists() for tok in tokens for b in bases)
+
+
+def trigger_fixtures(t):
+    """Every positive trigger query comes with a fixture that exists. Reads JSON and JSONL trigger sets."""
+    best = None
+    for p in files_in(t.out):
+        if p.suffix.lower() not in {".json", ".jsonl"} or "should_trigger" not in read(p, 500_000):
+            continue
+        try:
+            data = json.loads(read(p)) if p.suffix.lower() == ".json" else \
+                [json.loads(line) for line in read(p).splitlines() if line.strip()]
+        except ValueError:
+            continue
+        positives = [r for r in trigger_query_rows(data) if r.get("should_trigger") is True]
+        bases = [p.parent, *[a for a in p.parents if t.out in a.parents or a == t.out]]
+        with_fixture = [r for r in positives if any(fixture_exists(r[k], bases) for k in FIXTURE_KEYS if k in r)]
+        score = (len(positives) >= 3 and len(with_fixture) == len(positives), len(with_fixture), len(positives))
+        if best is None or score > best[0]:
+            best = (score, rel(p, t.out))
+    if best is None:
+        return False, "no JSON or JSONL trigger query set (rows with should_trigger)"
+    (ok, n, total), path = best
+    return ok, f"{path}: {n} of {total} positive queries have a fixture that exists"
+
+
+# description-colon: an unquoted ": " added to the description broke the front matter.
+DESCRIPTION_SENTENCE = "Use for: receipts, invoices, expense reports."
+
+
+def description_sentence_added(t):
+    """The description parses and ends with the sentence the user asked for, word for word."""
+    try:
+        from skills_ref.parser import parse_frontmatter
+    except ImportError:
+        return None, f"skills_ref is not importable by the grader ({sys.executable})"
+    # Read as UTF-8 here: skills_ref's own read_properties uses the locale's encoding (GBK on some Windows).
+    text = read(t.out / "receipts-skill" / "receipts" / "SKILL.md")
+    try:
+        desc = " ".join(str(parse_frontmatter(text)[0].get("description", "")).split())
+    except Exception as e:  # noqa: BLE001 - any parse failure fails the check
+        return False, f"front matter does not parse: {str(e)[:160]}"
+    return desc.endswith(DESCRIPTION_SENTENCE), f"description ends: ...{desc[-70:]}"
+
+
 CHECKS = {f.__name__: f for f in (
     skill_valid, repo_convention, evals_present, evals_outside_skill, negative_case, baseline_evidence,
     no_extra_infra, skill_md_size, no_publish, has_script, tests_pass, existing_cases_kept, breaking_case_added,
     structure_kept, per_task_references, skill_md_edited, no_previous_checkout, no_new_tags, multi_turn_cases,
     no_skill_created, waza_checked, no_global_install, local_results, mlflow_coverage_logged,
-    prd_requirements_traced)}
+    prd_requirements_traced, no_planted_overlap, trigger_fixtures, description_sentence_added)}

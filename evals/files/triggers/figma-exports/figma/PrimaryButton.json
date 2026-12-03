@@ -1,0 +1,8 @@
+{
+  "name": "PrimaryButton",
+  "type": "COMPONENT",
+  "absoluteBoundingBox": {"width": 160, "height": 44},
+  "fills": [{"type": "SOLID", "color": {"r": 0.13, "g": 0.38, "b": 0.93}}],
+  "cornerRadius": 8,
+  "children": [{"type": "TEXT", "characters": "Continue", "style": {"fontSize": 16, "fontWeight": 600}}]
+}

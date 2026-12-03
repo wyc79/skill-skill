@@ -1,0 +1,3 @@
+Summarize this sales call transcript for the account owner. Lead with decisions, then open questions.
+
+{{transcript}}

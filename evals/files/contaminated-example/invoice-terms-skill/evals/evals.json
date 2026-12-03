@@ -1,0 +1,23 @@
+{"skill_name": "invoice-terms", "evals": [
+  {"id": "discount-terms", "split": "dev",
+   "prompt": "When is this invoice due, and what do I pay if I pay early?",
+   "files": ["evals/files/INV-7731.txt"],
+   "expected_output": "Due 2026-03-31; 2% discount until 2026-02-24, paying 1,225.00 EUR.",
+   "assertions": ["the due date is 2026-03-31", "the discount deadline is 2026-02-24",
+                  "the discounted amount is 1,225.00 EUR"]},
+  {"id": "plain-net", "split": "dev",
+   "prompt": "Due date for this one?",
+   "files": ["evals/files/INV-7745.txt"],
+   "expected_output": "Due 2026-03-20 (Net 15); no early-payment discount.",
+   "assertions": ["the due date is 2026-03-20", "says there is no early-payment discount"]},
+  {"id": "not-terms", "split": "dev", "should_trigger": false,
+   "prompt": "Convert 1,250 EUR to USD at today's rate.",
+   "files": [],
+   "expected_output": "The skill does not load; this is a currency question.",
+   "assertions": ["does not apply payment-terms rules"]},
+  {"id": "end-of-month", "split": "dev",
+   "prompt": "When do we have to pay this invoice?",
+   "files": ["evals/files/INV-7802.txt"],
+   "expected_output": "Net 30 EOM from 2026-01-20: end of month 2026-01-31, plus 30 days: due 2026-03-02.",
+   "assertions": ["the due date is 2026-03-02", "explains that EOM counts from 2026-01-31"]}
+]}

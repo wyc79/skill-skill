@@ -1,0 +1,10 @@
+{
+  "name": "EmptyState",
+  "type": "COMPONENT",
+  "absoluteBoundingBox": {"width": 480, "height": 240},
+  "children": [
+    {"type": "TEXT", "characters": "No projects yet", "style": {"fontSize": 20, "fontWeight": 700}},
+    {"type": "TEXT", "characters": "Create one to get started.", "style": {"fontSize": 14}},
+    {"type": "INSTANCE", "name": "PrimaryButton"}
+  ]
+}

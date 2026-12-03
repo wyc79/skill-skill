@@ -1,0 +1,3 @@
+{"model": "claude-sonnet-4", "date": "2026-03-11", "runs_per_case": 3,
+ "with_skill": {"drop-column": 1.0, "fk-no-index": 1.0, "safe": 1.0},
+ "without_skill": {"drop-column": 0.67, "fk-no-index": 0.33, "safe": 1.0}}

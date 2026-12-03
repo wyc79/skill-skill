@@ -1,0 +1,5 @@
+[
+  {"split": "dev", "should_trigger": true, "query": "Put this receipt into my expenses sheet."},
+  {"split": "dev", "should_trigger": true, "query": "Make an expense report from these three invoices."},
+  {"split": "dev", "should_trigger": false, "query": "Write a thank-you email to the cafe owner."}
+]

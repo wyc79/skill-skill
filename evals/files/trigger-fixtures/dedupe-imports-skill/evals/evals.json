@@ -1,0 +1,8 @@
+{"skill_name": "dedupe-imports", "evals": [
+  {"id": "repeated-from", "split": "dev", "prompt": "Clean up the imports in report.py.",
+   "files": ["evals/files/report.py"],
+   "assertions": ["the two `from datetime import ...` lines become one", "no import that report.py uses is removed"]},
+  {"id": "reexport", "split": "dev", "prompt": "Tidy the imports in api/__init__.py.",
+   "files": ["evals/files/api_init.py"],
+   "assertions": ["imports listed in __all__ are kept"]}
+]}

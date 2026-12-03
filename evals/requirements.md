@@ -47,6 +47,8 @@ unrelated tests.
 | R17 | Compare only when the comparison answers an open question. Between release candidates, run only the current version on the cases an edit can affect, with no baseline or previous-version runs, pairwise judging, repeats or statistics. For a release candidate, compare with the last release only. Reuse stored baseline and previous-release runs and scores when their fingerprint (model, runtime version, case and fixtures, skill hash, grader) matches. When only the agent runtime's version differs, the user chooses between re-running for exact numbers and reusing on the assumption that behaviour did not change; cases that regress against reused runs are re-run before the skill is blamed. A model change always means re-running. Never re-run releases older than the last one; read their recorded results. |
 | R18 | Keep SKILL.md a short map. Put each step's instructions in its own reference that stands alone, so an agent loads only the step it is on and a subagent can be handed one file. Apply the same rule to skills being built: when a workflow hands independent tasks to subagents, each task gets its own reference, and the orchestrator passes the subagent that file instead of the whole SKILL.md. |
 
+| R19 | Keep each evaluation able to measure the skill. Before each round, check the skill's examples against the names, IDs and answers planted in the eval cases and fixtures, and replace any example that reuses one. Give every trigger query about existing code or files a fixture workspace. (Added in v0.4.0 from failures reported in another skill's evaluation.) |
+
 ## Non-goals
 
 No new agent runtime, benchmark runner, experiment database, package manager,

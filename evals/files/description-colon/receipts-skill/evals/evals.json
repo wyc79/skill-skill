@@ -1,0 +1,6 @@
+{"skill_name": "receipts", "evals": [
+  {"id": "cafe", "split": "dev", "prompt": "Add this receipt to my expenses CSV.", "files": ["evals/files/cafe.txt"],
+   "assertions": ["the row is `Kaffeehaus Lindner,2026-04-03,7.80,0.71,EUR`"]},
+  {"id": "no-vat", "split": "dev", "prompt": "Log this one too.", "files": ["evals/files/market.txt"],
+   "assertions": ["the vat field is empty"]}
+]}

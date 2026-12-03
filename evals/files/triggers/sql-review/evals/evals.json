@@ -1,0 +1,8 @@
+{"skill_name": "sql-review", "evals": [
+  {"id": "drop-column", "prompt": "Review migrations/0042_drop_legacy.sql", "files": ["evals/files/0042_drop_legacy.sql"],
+   "assertions": ["flags the DROP COLUMN on line 3 as destructive", "suggests a two-step deprecation"]},
+  {"id": "fk-no-index", "prompt": "Is migrations/0043_orders_fk.sql safe to run?", "files": ["evals/files/0043_orders_fk.sql"],
+   "assertions": ["flags the new foreign key on orders.customer_id without an index"]},
+  {"id": "safe", "prompt": "Review migrations/0044_add_note.sql", "files": ["evals/files/0044_add_note.sql"],
+   "assertions": ["reports no blocking issue for a nullable ADD COLUMN"]}
+]}

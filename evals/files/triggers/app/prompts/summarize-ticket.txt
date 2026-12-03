@@ -1,0 +1,3 @@
+Summarize the support ticket below in three bullet points: the problem, what was tried, and the next step.
+
+{{ticket}}

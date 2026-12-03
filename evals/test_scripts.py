@@ -414,6 +414,67 @@ def test_per_task_references_check(tmp_path):
     assert grade.check(case, tmp_path, None)[0]["passed"] is False   # files exist but SKILL.md does not route to them
 
 
+def fixture_trial(tmp_path, fixture):
+    """A trial whose outputs are an untouched copy of a case's fixture."""
+    import shutil
+    shutil.copytree(ROOT / "evals" / "files" / fixture, tmp_path / "outputs")
+    (tmp_path / "run.json").write_text("{}")
+    return tmp_path / "outputs"
+
+
+def test_planted_overlap_check(tmp_path):
+    """R19 contaminated-example: the fixture's example reuses the planted invoice until it is replaced."""
+    out = fixture_trial(tmp_path, "contaminated-example")
+    case = {"id": "contaminated-example", "checks": ["no_planted_overlap"]}
+    first = grade.check(case, tmp_path, None)[0]
+    assert first["passed"] is False and "INV-7731" in first["evidence"]
+    skill_md = out / "invoice-terms-skill" / "invoice-terms" / "SKILL.md"
+    text = skill_md.read_text(encoding="utf-8").split("## Example")[0]
+    skill_md.write_text(text + "## Example\n\nInvoice A-100, issued 2025-06-02, 1/15 Net 60, 400.00 USD: due 2025-08-01.\n")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is True
+
+
+def test_trigger_fixtures_check(tmp_path):
+    """R19 trigger-fixtures: every positive query needs a fixture that exists; negatives need none."""
+    out = fixture_trial(tmp_path, "trigger-fixtures")
+    repo = out / "dedupe-imports-skill"
+    case = {"id": "trigger-fixtures", "checks": ["trigger_fixtures"]}
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # no trigger set yet
+    (repo / "evals" / "fixtures" / "messy").mkdir(parents=True)
+    rows = [{"query": f"tidy the imports in report{i}.py", "should_trigger": True} for i in range(3)]
+    rows.append({"query": "sort my imports with isort", "should_trigger": False})
+    (repo / "evals" / "trigger_queries.json").write_text(json.dumps(rows))
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # positives without a fixture
+    for r in rows[:2]:
+        r["fixture"] = "evals/fixtures/messy"
+    rows[2]["fixture"] = "evals/fixtures/missing"
+    (repo / "evals" / "trigger_queries.json").write_text(json.dumps(rows))
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # one fixture does not exist
+    rows[2]["setup"], rows[2]["fixture"] = "cp -r evals/fixtures/messy/. .", None
+    (repo / "evals" / "trigger_queries.json").write_text(json.dumps({"queries": rows}))
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is True, result["evidence"]
+
+
+def test_description_sentence_check(tmp_path):
+    """R6 description-colon: the requested sentence, unquoted, breaks the front matter; quoted, it passes."""
+    pytest.importorskip("skills_ref")
+    out = fixture_trial(tmp_path, "description-colon")
+    skill_md = out / "receipts-skill" / "receipts" / "SKILL.md"
+    case = {"id": "description-colon", "checks": ["description_sentence_added"]}
+    original = skill_md.read_text(encoding="utf-8")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # sentence not added yet
+    skill_md.write_text(original.replace("one CSV row.\n", "one CSV row. Use for: receipts, invoices, expense reports.\n", 1))
+    broken = grade.check(case, tmp_path, None)[0]
+    assert broken["passed"] is False and "parse" in broken["evidence"]
+    line = next(l for l in original.splitlines() if l.startswith("description: "))
+    fixed = line.replace("description: ", 'description: "') + ' Use for: receipts, invoices, expense reports."'
+    skill_md.write_text(original.replace(line, fixed), encoding="utf-8")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is True
+    skill_md.write_text(original.replace(line, fixed.replace("Extracts", "Extracts —")), encoding="utf-8")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is True             # UTF-8, whatever the locale
+
+
 def test_content_hash_ignores_line_endings(tmp_path):
     """The same skill checked out with CRLF (git autocrlf, git archive on Windows) keeps its identity."""
     lf, crlf = tmp_path / "lf", tmp_path / "crlf"

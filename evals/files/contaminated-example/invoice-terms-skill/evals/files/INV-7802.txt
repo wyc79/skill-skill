@@ -1,0 +1,7 @@
+Ostra Logistics AB
+Invoice INV-7802
+Invoice date: 2026-01-20
+
+  Freight, 3 pallets   480.00 EUR
+
+Terms: Net 30 EOM

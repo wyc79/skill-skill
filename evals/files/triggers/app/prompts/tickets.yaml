@@ -1,0 +1,4 @@
+- vars:
+    ticket: "Customer cannot log in after password reset; cleared cache; asks for a callback."
+- vars:
+    ticket: "Invoice shows VAT twice; customer attached a screenshot; wants a corrected invoice."

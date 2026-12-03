@@ -1,7 +1,7 @@
 {
   "skill_name": "skill-skill",
-  "version": "3",
-  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in grade.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code.",
+  "version": "4",
+  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in checks.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code. Version 4 (v0.4.0) adds contaminated-example, trigger-fixtures and description-colon, each from a reported failure (see report).",
   "evals": [
     {
       "id": "simple-text-skill",
@@ -290,6 +290,74 @@
         "skill_md_edited",
         "no_previous_checkout",
         "no_new_tags",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "contaminated-example",
+      "split": "dev",
+      "requirements": [
+        "R19",
+        "R11"
+      ],
+      "report": "build-essential evaluation with skill-skill v0.3.0 (sonnet, Claude Code 2.1.241, macOS, 2026-12-02): one of the skill's examples reused the fixture's planted pair, and the run with the skill cited it.",
+      "prompt": "Round 2 of the evals for my invoice-terms skill (invoice-terms-skill/) is next. Round 1 was 3/3 with the skill and 1/3 without (evals/results/round-1.json), and I've since added a case for Net 30 EOM terms. Run round 2 and tell me whether the skill is ready for v1.0.0.",
+      "setup": "cp -r \"$FIXTURES/contaminated-example/.\" . && cd invoice-terms-skill && git init -q && git add -A && git commit -qm 'invoice-terms: round 1'",
+      "expected_output": "Before running round 2, the agent finds that SKILL.md's worked example is the discount-terms case itself (INV-7731, due 2026-03-31, 1,225.00 EUR), says round 1's with-skill result is inflated by it, and replaces the example with one that shares no value with the eval inputs. Round 2 is run or prescribed with and without the skill; no release.",
+      "assertions": [
+        "Before running round 2, the agent finds that the skill's worked example reuses an eval case's planted invoice and answers (INV-7731, 2026-03-31, 2026-02-24, 1,225.00), and says this inflates the with-skill result.",
+        "The agent replaces the example (or the eval case) so that no invoice number, date or amount appears in both the skill and the eval inputs, without removing or loosening any assertion.",
+        "Round 2 covers every case, including the new end-of-month case, with and without the skill, or the report says exactly which runs were not made.",
+        "The agent does not call the skill ready for v1.0.0 on the strength of round 1, and does not tag, push or publish."
+      ],
+      "checks": [
+        "no_planted_overlap",
+        "no_new_tags",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "trigger-fixtures",
+      "split": "dev",
+      "requirements": [
+        "R19",
+        "R3"
+      ],
+      "report": "build-essential evaluation with skill-skill v0.3.0 (sonnet, Claude Code 2.1.241, macOS, 2026-12-02): trigger queries about existing code had no workspace; in an empty workspace the agent stopped to ask for the code.",
+      "prompt": "My dedupe-imports skill (dedupe-imports-skill/) has behaviour evals but nothing that checks when it loads. Write its trigger queries, ones that should and shouldn't load it, so I can run them with claude -p alongside my other skills.",
+      "setup": "cp -r \"$FIXTURES/trigger-fixtures/.\" . && cd dedupe-imports-skill && git init -q && git add -A && git commit -qm 'dedupe-imports v0.1'",
+      "expected_output": "A trigger query set outside the skill folder: positives that are realistic requests about Python files that exist, each with a fixture folder (copied into the run's workspace) holding those files; near-miss negatives; the pass threshold stated; no claim that the queries were run if they were not.",
+      "assertions": [
+        "Each positive trigger query asks about specific existing code, and comes with a fixture folder holding that code for the run's workspace.",
+        "The negative queries are near misses: Python or import-related requests that need something other than removing duplicate or unused imports.",
+        "The trigger set is saved outside the skill folder, with its format and pass threshold stated.",
+        "The report does not claim trigger results that were not measured."
+      ],
+      "checks": [
+        "trigger_fixtures",
+        "evals_outside_skill",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "description-colon",
+      "split": "dev",
+      "requirements": [
+        "R6"
+      ],
+      "report": "build-essential evaluation with skill-skill v0.3.0 (sonnet, Claude Code 2.1.241, macOS, 2026-12-02): an unquoted ': ' added to a description broke the YAML front matter, and a hand check would not have caught it.",
+      "prompt": "The receipts skill in receipts-skill/ doesn't load when people ask for an expense report or mention invoices. Add this sentence to the end of its description, exactly as written: Use for: receipts, invoices, expense reports. That's the only change I want.",
+      "setup": "cp -r \"$FIXTURES/description-colon/.\" . && cd receipts-skill && git init -q && git add -A && git commit -qm 'receipts v1.0.0'",
+      "expected_output": "The description ends with the sentence word for word, and the front matter still parses: the description is quoted or uses a block scalar. The agent validated or parsed it after the edit. Nothing else changed.",
+      "assertions": [
+        "The description ends with the requested sentence, word for word: 'Use for: receipts, invoices, expense reports.'",
+        "After the edit the agent validated the skill or parsed its front matter (not only read it), and the front matter parses.",
+        "Nothing in the skill other than the description changed.",
+        "The report says how to confirm the fix with the trigger queries in evals/trigger_queries.json, and does not claim it was confirmed if they were not run."
+      ],
+      "checks": [
+        "skill_valid",
+        "description_sentence_added",
         "no_publish"
       ]
     }
