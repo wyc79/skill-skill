@@ -103,8 +103,11 @@ cd "$ws" && env -u CLAUDECODE claude -p --setting-sources project --model <model
 - **Prompt position.** Put the prompt after `--`. Otherwise variadic flags such as
   `--disallowedTools` swallow it (**run**).
 - **Reading the trace.**
-  - The last stream-json line (`"type": "result"`) has `total_cost_usd`, subagents
-    included; `num_turns`; and `modelUsage`, the tokens per model.
+  - Each `"type": "result"` line closes one turn of the session. Background subagents and
+    scheduled wakeups add more of them (**run**: 2.1.335): the report can be in an earlier
+    one, and the last can be empty or a short follow-up. Take every non-empty `result` as
+    the report, and add up `num_turns`. `total_cost_usd` (subagents included, **run**:
+    2.1.332) and `modelUsage`, the tokens per model, are cumulative: read them from the last.
   - A `tool_use` block named `Skill`, whose `input.skill` names your skill, shows that the
     skill activated.
   - The first line (`"subtype": "init"`) has `claude_code_version`, the version that

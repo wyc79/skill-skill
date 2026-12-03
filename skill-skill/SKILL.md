@@ -76,7 +76,9 @@ Build the skill only if the user insists after hearing why.
   - Claude Code: [backend-claude-code.md](references/backend-claude-code.md);
   - GitHub Copilot: [backend-waza.md](references/backend-waza.md);
   - Agent SDK, Codex or OpenCode: [backend-promptfoo.md](references/backend-promptfoo.md);
-  - anything else: [backend-subagents.md](references/backend-subagents.md).
+  - anything else, or when that runner is blocked here (a nested `claude` refused, for
+    example): [backend-subagents.md](references/backend-subagents.md). A blocked runner
+    is not a reason to skip the runs.
 - **Run the cases without the skill.** When changing a released skill, also run them with
   the last release. Keep everything else identical across arms.
 - **Save the outputs.** Save each arm's raw outputs verbatim under
