@@ -17,17 +17,22 @@ Use the Agent Skills format, plus `split` and the IDs of the requirements each c
 `files` are paths relative to the repository root.
 
 ```json
-{"skill_name": "meeting-notes", "evals": [{
-  "id": "relative-dates", "split": "dev", "requirements": ["R2"],
-  "prompt": "Summarize this standup (meeting date 2026-03-02): Priya ships the login fix by Friday...",
+{"skill_name": "recipe-scaler", "evals": [{
+  "id": "whole-items", "split": "dev", "requirements": ["R2"],
+  "prompt": "Scale this recipe from 4 to 6 servings: 200 g flour, 3 eggs, 1 tsp salt...",
   "files": [],
-  "expected_output": "Action items with owners and ISO due dates.",
-  "assertions": ["every action item names exactly one owner taken from the transcript",
-                 "'by Friday' is converted to 2026-03-06"]}]}
+  "expected_output": "Every quantity scaled by 1.5, whole items rounded up.",
+  "assertions": ["every weight and volume is multiplied by 1.5 and keeps its unit",
+                 "'3 eggs' becomes 5 eggs (4.5 rounded up)"]}]}
 ```
 
 Trigger queries are `[{"query": "...", "should_trigger": true, "split": "dev"}]`. Make
 the negatives near misses: requests that share keywords but need something else.
+
+A query about existing code or files needs a fixture: add
+`"fixture": "evals/files/<dir>"`, which the runner copies into the workspace as a git
+repository with one commit. In an empty workspace the agent stops to ask for the code, and
+the run measures nothing.
 
 ## Assertions
 
@@ -36,9 +41,9 @@ outcome, and is tied to the requirement it checks.
 
 | Weak | Strong |
 |---|---|
-| "The summary is good" | "Lists all three action items from the call" |
-| "Handles errors" | "On a CSV with an unknown header, exits non-zero and writes no output file" |
-| "Follows the format" | "First line matches `^(feat\|fix\|docs)(\(.+\))?!?: .{1,72}$`" |
+| "The summary is good" | "Names all four risks listed in the report" |
+| "Handles errors" | "On a YAML file that does not parse, exits non-zero and writes no output file" |
+| "Follows the format" | "The first line matches `^# [A-Z].{1,60}$`" |
 | "Asks good questions" | "Never asks for information the user already gave" |
 
 Check in code whatever code can check: regex, file existence, JSON schema, running the
@@ -49,7 +54,7 @@ tests. Keep rubric assertions for judgement calls.
 - normal use, at the level of detail a real user gives;
 - edge cases: empty, huge or unusual input, and conflicting requirements;
 - invalid or incomplete input, where the skill should ask, refuse or flag it, not invent;
-- explicit user constraints, such as "no network" or "under 200 words";
+- explicit user constraints, such as "no network" or "at most five bullet points";
 - known failure modes, from the baseline and from bug reports;
 - negative activation;
 - multi-turn and integration cases, when the skill converses or ships with sibling skills.
@@ -70,7 +75,7 @@ Single-reply cases miss most failures of a skill that asks questions.
   - their answer style, such as terse, chatty, or changing their mind once;
   - when they give up.
 - **Cases.** `{"id": "terse-user", "profile": "evals/profiles/terse.md", "prompt": "help
-  me pack", "max_turns": 6, "assertions": ["never asks for a fact the user already gave"]}`.
+  me pick a laptop", "max_turns": 6, "assertions": ["never asks for a fact the user already gave"]}`.
 - **Simulator.** A separate agent plays the profile. It sees only the profile, never the
   skill, and answers only from it. Cap the turns.
   - Waza: `inputs.responder` and `follow_up_prompts`.

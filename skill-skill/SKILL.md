@@ -1,10 +1,10 @@
 ---
 name: skill-skill
-description: Builds, evaluates and maintains Agent Skills test-first. Use when creating or editing a skill (SKILL.md), turning a repeated workflow into a skill, fixing a skill that is ignored or misfires, writing evals or regression tests for a skill, checking whether a skill helps, comparing skill versions before release, or deciding whether to keep one. Not for evaluating ML models or app code, installing skills, or prompt editing.
+description: Builds, evaluates and maintains Agent Skills test-first. Use when creating or editing a skill (SKILL.md), turning a repeated workflow into a skill, fixing a skill that is ignored or misfires, writing evals or regression tests for a skill, checking whether a skill helps, comparing skill versions before release, or deciding whether to keep one. Use it even for a one-line edit to a skill's description, because an unchecked edit can break the front matter and stop the skill from loading. Not for evaluating ML models or app code, installing skills, or prompt editing.
 license: MIT
 compatibility: Any Agent Skills runtime. Scripts need Python 3.9+; SciPy and MLflow are optional. Uses Waza, Claude Code, Promptfoo or skills-ref when present.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # skill-skill
@@ -63,7 +63,8 @@ Build the skill only if the user insists after hearing why.
 - Put `evals/evals.json` and `evals/trigger_queries.json` at the repository root, outside
   the skill folder.
 - Include near-miss negative triggers.
-- A skill that asks questions needs multi-turn cases with simulated user profiles.
+- A skill that asks questions needs multi-turn cases with simulated user profiles, at every
+  depth, Quick included. A single reply cannot show whether it stops asking.
 - Hold out about a third of the cases.
 
 **4. Run the baseline** ([running.md](references/running.md))
@@ -89,10 +90,16 @@ Build the skill only if the user insists after hearing why.
   Inside an existing project, put that folder in a new subfolder.
 - **A change to an existing skill keeps its repository's layout.**
 - **Scope.** Fix the failures the baseline showed, and nothing more.
-- **Validate** the folder ([validation.md](references/validation.md)).
+- **Scripts.** Give every bundled script unit tests in `tests/`, outside the skill folder.
+  Write them for a standard runner (`pytest`, or `unittest` discovery), and run them with
+  it before you report.
+- **Validate** the folder, and again after every edit to its front matter
+  ([validation.md](references/validation.md)).
 
 **6. Run the current version** ([running.md](references/running.md))
 
+- **Check for contamination first.** Before each round, grep the skill for every name, ID
+  and answer planted in the eval cases and fixtures. Replace any example that reuses one.
 - **Between release candidates:** run only the current version, only on the cases an edit
   can affect, with no pairwise judging.
 - **For a release candidate:** run all cases with the depth's repeats, and compare with the

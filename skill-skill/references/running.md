@@ -27,6 +27,12 @@
 
 - **Between candidates.** Judge an edit by C's deterministic checks and C's own scores,
   set against the stored A and B numbers.
+- **What an edit can affect.** Choose from what the edit touched:
+  - the description: the trigger eval;
+  - the body or a reference: the trials of the cases that reach that step.
+- **Carried results.** A result carried over from an earlier candidate, not re-run, gets a
+  From column naming that candidate, and the reason it still holds ("only the description
+  changed since then").
 - **A candidate's comparison.** The first comparison of a candidate is worth its cost,
   because it finds problems that one version's scores do not show. Any edit after it makes
   a new candidate.
@@ -99,5 +105,13 @@ Read only the recipe for the runner you use.
 - **Seeds.** Record seeds only where the runner supports them. Never claim that a seed makes
   an agent run reproducible.
 - **Triggers.** Run trigger queries with the skill installed among other skills.
+  - Quick: run each query once. Standard and Research: three times.
+  - At every depth, give at least 5 runs to any query that missed, changed result since the
+    last round, or is the target of the edit. In one evaluation, 18 of 20 queries never
+    changed result, and a targeted query that looked fixed at 1/1 was really 1/4.
+- **Contamination check** (SKILL.md step 6). List the identifiers in the eval fixtures and
+  cases: names, IDs, planted values and expected answers. Grep the skill for all of them at
+  once (`grep -rnF -e <id> -e <id> <skill-dir>`). One skill's example reused its fixture's
+  planted pair, and the run with the skill cited it.
 - **Baseline already passes.** If the baseline meets the acceptance criteria, stop and
   revisit Step 1.

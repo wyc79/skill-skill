@@ -16,7 +16,7 @@ on or off. If the user cannot be asked, use the defaults and say so.
 
 | Situation | Instead |
 |---|---|
-| A rule that must hold every time ("always use type hints here") | Project instructions (`AGENTS.md`, `CLAUDE.md`) plus linter or formatter config. A skill loads only when it triggers. |
+| A rule that must hold every time ("every new endpoint checks authentication") | Project instructions (`AGENTS.md`, `CLAUDE.md`) plus linter or formatter config. A skill loads only when it triggers. |
 | The model already does it well | Nothing. Try 2–3 representative prompts without a skill first. If a skill is still needed, target only the failures you saw. |
 | An existing skill or tool covers it | Reuse or extend it. Check the installed skills and `npx skills find <keywords>`. |
 | A one-off task | Do the task. |
@@ -35,8 +35,8 @@ Write down, briefly:
 - constraints and non-goals;
 - dependencies and permissions;
 - failure handling;
-- acceptance criteria phrased as checks that can fail: "every action item names exactly
-  one owner from the transcript", not "good summaries".
+- acceptance criteria phrased as checks that can fail: "every scaled quantity keeps its
+  unit", not "good output".
 
 Quick: a "Scope" section in the README. Standard and Research: `evals/requirements.md`.
 
@@ -44,8 +44,8 @@ Quick: a "Scope" section in the README. Standard and Research: `evals/requiremen
 - When the requirements come from a document:
   - cite the section each one came from;
   - list excluded items under an "Out of scope" heading;
-  - flag what cannot be tested as written ("short and readable"), and propose a measurable
-    version for the user to confirm;
+  - flag what cannot be tested as written ("clear and professional"), and propose a
+    measurable version for the user to confirm;
   - list open questions instead of deciding them.
 - When the workflow hands independent tasks to subagents, list each task with its inputs
   and output. Step 5 gives each task its own reference.

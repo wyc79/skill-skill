@@ -31,7 +31,10 @@ rework can win.
 
 When a candidate fails, read the transcripts and edit the skill. Check each edit the way
 running.md describes for edits between candidates, then make a new candidate. The budget is
-Quick 2 rounds and Standard 3–5. After that, report what still fails.
+Quick 2 rounds and Standard 3–5. After that, report what still fails. If the owner approves
+more rounds, each extra round is a deviation from the depth: tag its record
+(`--tag deviation="round 3 of a Quick budget of 2, approved by the owner"`), and name the
+deviation in the final report's Depth line.
 
 ## Changing criteria
 

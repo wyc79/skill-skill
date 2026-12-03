@@ -58,7 +58,7 @@ Pass any other metric, such as `mutation_score`, with `--metric name=value`.
 
 Standard metrics that were not measured are listed in `unavailable`. Do not invent values
 to fill gaps, and keep "not measured" distinct from 0. Record failure categories as tags
-(`--tag failures=invented-owner,word-limit`).
+(`--tag failures=missing-unit,wrong-rounding`).
 
 ## MLflow
 

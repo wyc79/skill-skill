@@ -31,7 +31,7 @@ fit the skill, say how each is measured, and let the user choose.
 | Generator (code, config, docs) | Share of outputs that build, run and pass tests | Execution |
 | Converter or normalizer | Exact-match rate against golden files | Diff |
 | Interactive | Redundant-question rate; required facts collected | Simulated-user transcripts |
-| Release notes or changelog | Share of commits in the right group; breaking changes listed first | A fixture repo with a known answer |
+| Translator or localizer | Share of strings whose placeholders survive intact | Regex over the output |
 
 ## Recording
 
