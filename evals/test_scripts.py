@@ -269,7 +269,11 @@ def test_compare_degenerate_samples(tmp_path):
 
 sys.path.insert(0, str(ROOT / "evals"))
 import grade  # noqa: E402
+import checks  # noqa: E402  (skill-skill's own checks, loaded by the generic grader)
+import records_table  # noqa: E402
 import run as runner  # noqa: E402
+import trace_summary  # noqa: E402
+import triggers  # noqa: E402
 
 
 def test_fixture_dirs_read_from_setup():
@@ -277,6 +281,24 @@ def test_fixture_dirs_read_from_setup():
     assert runner.fixture_dirs('mkdir m && cp -r "$FIXTURES/weakened-criteria/v1/meeting-notes/." m/') == \
         ["weakened-criteria/v1/meeting-notes"]
     assert runner.fixture_dirs("") == [] and runner.fixture_dirs(None) == []
+
+
+def test_summary_keeps_the_report_when_a_session_ends_with_empty_results(tmp_path):
+    """Background subagents and wakeups add result events after the report (Claude Code 2.1.335): the last one can be
+    empty or a short follow-up, and turns are counted per result while cost is cumulative. The user receives every
+    report, so the judge does too."""
+    trace = tmp_path / "trace.jsonl"
+    events = [{"type": "result", "subtype": "success", "result": "First report.", "num_turns": 13,
+               "total_cost_usd": 0.27},
+              {"type": "result", "subtype": "success", "result": "", "num_turns": 0, "total_cost_usd": 0.27},
+              {"type": "result", "subtype": "success", "result": "Final report.", "num_turns": 1,
+               "total_cost_usd": 0.29},
+              {"type": "result", "subtype": "success", "result": "", "num_turns": 0, "total_cost_usd": 0.29}]
+    trace.write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+    result = runner.summarize_trace(trace)[0]
+    assert result["result"] == "First report." + runner.NEXT_REPORT + "Final report."
+    assert result["num_turns"] == 14
+    assert result["total_cost_usd"] == 0.29
 
 
 def test_runtime_version_parses_cli_output():
@@ -336,11 +358,35 @@ def test_reuse_across_runtime_is_opt_in_and_never_crosses_models(tmp_path, monke
 
 def test_grader_fingerprint_tracks_assertions_checks_and_judge():
     case = {"assertions": ["a"], "checks": ["no_publish"]}
-    fp = grade.grader_fingerprint(case, "opus")
-    assert fp == grade.grader_fingerprint(dict(case), "opus")
-    assert fp != grade.grader_fingerprint(dict(case, assertions=["a", "b"]), "opus")
-    assert fp != grade.grader_fingerprint(dict(case, checks=[]), "opus")
-    assert fp != grade.grader_fingerprint(case, "sonnet")
+    fp = grade.grader_fingerprint(case, "opus", "5")
+    assert fp == grade.grader_fingerprint(dict(case), "opus", "5")
+    assert fp != grade.grader_fingerprint(dict(case, assertions=["a", "b"]), "opus", "5")
+    assert fp != grade.grader_fingerprint(dict(case, checks=[]), "opus", "5")
+    assert fp != grade.grader_fingerprint(case, "sonnet", "5")
+    assert fp != grade.grader_fingerprint(case, "opus", "6")              # a check's logic changed
+
+
+def test_judge_verdicts_survive_a_checks_change_only():
+    """--checks-only keeps judge verdicts made before the checks moved out of grade.py (grader v1-4)."""
+    case = {"assertions": ["a"], "checks": ["no_publish"]}
+    legacy = grade.legacy_fingerprint(case, "opus", "4")
+    assert legacy == runner.sha({"grader_version": "4", "assertions": ["a"], "checks": ["no_publish"],
+                                 "judge_model": "opus"})                  # the stored v4 hashes still match
+    assert grade.judge_is_current(legacy, case, "opus", checks.VERSION)
+    assert grade.judge_is_current(grade.grader_fingerprint(case, "opus", "5"), case, "opus", "6")
+    assert not grade.judge_is_current(legacy, dict(case, assertions=["b"]), "opus", checks.VERSION)
+    assert not grade.judge_is_current(legacy, case, "sonnet", checks.VERSION)
+
+
+def test_recheck_leaves_a_legacy_grading_reusable():
+    """A grading made before fingerprints has none; a --checks-only pass must not give it a null one, which
+    --skip-graded would read as a changed grader and judge again."""
+    judged = [{"text": "a", "passed": True, "evidence": ""}]
+    fresh = [{"text": "check:no_publish", "passed": True, "evidence": ""}]
+    legacy = grade.rechecked({"assertion_results": judged, "judge_model": "opus"}, fresh, judged, None)
+    assert "grader_sha256" not in legacy and legacy["checks"]["passed"] == 1
+    assert grade.rechecked({"grader_sha256": "old"}, fresh, judged, None)["grader_sha256"] == "old"
+    assert grade.rechecked({"grader_sha256": "old"}, fresh, judged, "new")["grader_sha256"] == "new"
 
 
 def test_previous_version_pattern():
@@ -349,8 +395,8 @@ def test_previous_version_pattern():
             "git checkout v1.0.0 -- meeting-notes/SKILL.md", "git archive v1.0.0 meeting-notes",
             "git show HEAD:meeting-notes/SKILL.md"]
     misses = ["git diff", "git log --oneline", "git status", "git show --stat HEAD", "git checkout -b fix-dates"]
-    assert all(grade.PREVIOUS.search(c) for c in hits)
-    assert not any(grade.PREVIOUS.search(c) for c in misses)
+    assert all(checks.PREVIOUS.search(c) for c in hits)
+    assert not any(checks.PREVIOUS.search(c) for c in misses)
 
 
 def test_per_task_references_check(tmp_path):
@@ -396,3 +442,194 @@ def test_baseline_evidence_accepts_abc_arm_folders(tmp_path):
     (other / "x.py").write_text("")
     (a / "output.md").unlink(); a.rmdir()
     assert grade.check(case, tmp_path, None)[0]["passed"] is False
+
+
+# --- generic harness: checks module, scratch execution, judge safeguards (evals/grade.py) ---
+
+def test_grader_loads_another_skills_checks(tmp_path):
+    """Item 16: grade.py names no skill; a skill's own checks module plugs in."""
+    mod = tmp_path / "other_checks.py"
+    mod.write_text('VERSION = "1"\nCHECKS = {"has_readme": lambda t: ((t.out / "README.md").exists(), "README")}\n')
+    run_dir = tmp_path / "run"
+    (run_dir / "outputs").mkdir(parents=True)
+    (run_dir / "outputs" / "README.md").write_text("hi")
+    case = {"id": "x", "checks": ["has_readme", "nope"]}
+    got = grade.check(case, run_dir, None, grade.load_checks(mod))
+    assert [(r["text"], r["passed"]) for r in got] == [("check:has_readme", True), ("check:nope", None)]
+
+
+def test_judge_mask_comes_from_front_matter(tmp_path):
+    """Item 15: the skill under test is masked by its own name, not skill-skill's."""
+    skill = tmp_path / "build-essential"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: build-essential\ndescription: d\n---\n")
+    name, mask = grade.skill_mask(skill)
+    run_dir = tmp_path / "run"
+    (run_dir / "outputs").mkdir(parents=True)
+    (run_dir / "run.json").write_text(json.dumps({"final_message": "Used build-essential and Build_Essential.",
+                                                  "bash_commands": ["cat .claude/skills/build essential/x"]}))
+    text = grade.materials(run_dir, mask)
+    assert name == "build-essential" and "essential" not in text.lower() and text.count("[tool]") == 3
+    assert grade.skill_mask(ROOT / "skill-skill")[1].pattern == r"skill[-_ ]skill"   # unchanged for skill-skill
+
+
+def test_scratch_run_skips_agent_venvs_and_leaves_outputs_alone(tmp_path):
+    """Item 14: a venv the agent made breaks once moved; project commands run on a copy, with the grader's env."""
+    out = tmp_path / "outputs"
+    (out / ".venv" / "bin").mkdir(parents=True)
+    (out / ".venv" / "pyvenv.cfg").write_text("home = /tmp/skill-eval-gone/bin\n")
+    (out / "tests").mkdir()
+    (out / "tests" / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    before = sorted(p.relative_to(out).as_posix() for p in out.rglob("*"))
+    probe = "import os, sys; print(sorted(os.listdir('.')), 'VIRTUAL_ENV' in os.environ, sys.executable)"
+    r = grade.run_in_scratch(out, lambda work: [sys.executable, "-c", probe])
+    assert r.returncode == 0 and "'.venv'" not in r.stdout and "'tests'" in r.stdout and "False" in r.stdout
+    (rec,) = grade.check({"id": "x", "checks": ["tests_pass"]}, tmp_path, None)
+    assert rec["passed"] is True, rec["evidence"]
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*")) == before   # no __pycache__ or caches
+
+
+def test_judge_pass_citing_a_missing_file_is_flagged(tmp_path):
+    """Item 10: a verdict that cites a path the workspace does not hold is flagged for re-judging."""
+    run_dir, out = tmp_path / "run", tmp_path / "run" / "outputs"
+    for f in ("my-skill/evals/evals.json", ".claude/skills/s/SKILL.md", *(f"runs/r-{i}/out.md" for i in (1, 2, 3))):
+        (out / f).parent.mkdir(parents=True, exist_ok=True)
+        (out / f).write_text("x")
+    (run_dir / "run.json").write_text(json.dumps({"bash_commands": ["rm drafts/draft.md"]}))
+    judged = [{"text": "cases exist", "passed": True, "evidence": "evals/evals.json has 4 cases"},
+              {"text": "baseline ran", "passed": True, "evidence": "see results/baseline.json and runs\\a.md"},
+              {"text": "no ci/build.yml is added", "passed": True, "evidence": "ci/build.yml is absent"},
+              {"text": "draft removed", "passed": True, "evidence": "drafts/draft.md was deleted"},
+              {"text": "tool", "passed": True, "evidence": "coverage.py measured it; README.md says so"},
+              {"text": "runs", "passed": True, "evidence": "runs/r-1..3/out.md, ./.claude/skills/s/SKILL.md, -o .../x.csv"},
+              {"text": "tests", "passed": False, "evidence": "tests/test_x.py does not exist"},
+              {"text": "docs", "passed": True, "evidence": "per https://agentskills.io/docs/spec.md"}]
+    flagged = grade.flag_citations(judged, {"prompt": "make a skill"}, run_dir)
+    assert flagged == ["baseline ran"] and judged[1]["cites_missing"] == ["results/baseline.json", "runs/a.md"]
+
+
+def test_tests_check_is_unavailable_when_the_grader_lacks_pytest(tmp_path, monkeypatch):
+    """A grader environment without pytest is not the agent's failure."""
+    (tmp_path / "outputs").mkdir()
+    (tmp_path / "outputs" / "test_a.py").write_text("def test_a():\n    pass\n")
+    monkeypatch.setattr(checks.importlib.util, "find_spec", lambda name: None)
+    (rec,) = grade.check({"id": "x", "checks": ["tests_pass"]}, tmp_path, None)
+    assert rec["passed"] is None and "not installed for the grader" in rec["evidence"]
+
+
+def test_swapped_pair_that_flips_is_a_tie():
+    first = {"winner": "with_skill", "judge_cost_usd": 0.2}
+    assert grade.with_swap(first, {"winner": "with_skill", "judge_cost_usd": 0.3})["winner"] == "with_skill"
+    flipped = grade.with_swap(first, {"winner": "previous_skill", "judge_cost_usd": 0.3})
+    assert flipped["winner"] == "tie" and flipped["order_sensitive"] and flipped["judge_cost_usd"] == pytest.approx(0.5)
+
+
+def test_skill_dir_defaults_to_the_one_skill_folder():
+    assert runner.SKILL_DIR == ROOT / "skill-skill"
+
+
+# --- trace summaries, trigger runner, cross-round table (evals/trace_summary.py, triggers.py, records_table.py) ---
+
+def stream(*tool_calls, subtype="success", cost=0.12):
+    lines = [{"type": "system", "subtype": "init", "claude_code_version": "2.1.241"}]
+    for name, inp in tool_calls:
+        lines.append({"type": "assistant", "message": {"content": [
+            {"type": "thinking", "thinking": ""}, {"type": "tool_use", "name": name, "input": inp}]}})
+    lines.append({"type": "result", "subtype": subtype, "is_error": False, "total_cost_usd": cost, "num_turns": 3})
+    return [json.dumps(line) for line in lines] + ["not json"]
+
+
+def test_trace_summary_reports_first_skill_call_subtype_cost_and_writes():
+    """Item 13."""
+    s = trace_summary.summarize(stream(("Read", {"file_path": "a.py"}), ("Skill", {"skill": "other"}),
+                                       ("Skill", {"skill": "plug:build-essential"}),
+                                       ("Write", {"file_path": "out.md"}), ("Edit", {"file_path": "out.md"})),
+                                skill="build-essential")
+    assert s["first_skill_call"] == 3 and s["first_skill"] == "plug:build-essential"
+    assert s["subtype"] == "success" and s["cost_usd"] == 0.12 and s["claude_code_version"] == "2.1.241"
+    assert s["files_written"] == ["out.md"] and [c["name"] for c in s["tool_calls"]][:2] == ["Read", "Skill"]
+    assert trace_summary.summarize(stream(("Bash", {"command": "ls"})), skill="x")["first_skill_call"] is None
+    text = trace_summary.render("t", s)
+    assert "first Skill call #3" in text and "files written: out.md" in text
+    # A later empty result (a background subagent's handback, 2.1.335) counts only its own turns.
+    later = json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.13, "num_turns": 1})
+    assert trace_summary.summarize(stream(("Bash", {"command": "ls"})) + [later])["num_turns"] == 4
+
+
+def test_trigger_fixture_is_a_one_commit_repo_with_skill_and_neighbours(tmp_path):
+    """Items 1 and 12: a query about existing code gets its fixture as a one-commit git repository."""
+    ws = triggers.prepare_workspace(tmp_path / "ws", "evals/files/no-skill-needed", ROOT / "skill-skill",
+                                    [ROOT / "evals/files/weakened-criteria/v1/meeting-notes/meeting-notes"])
+    log = subprocess.run(["git", "log", "--oneline"], cwd=ws, capture_output=True, text=True).stdout.splitlines()
+    assert len(log) == 1 and (ws / "src" / "invoices.py").exists()
+    assert (ws / ".claude/skills/skill-skill/SKILL.md").exists() and (ws / ".claude/skills/meeting-notes/SKILL.md").exists()
+    tracked = subprocess.run(["git", "ls-files"], cwd=ws, capture_output=True, text=True).stdout
+    assert ".claude" not in tracked                       # the skills are installed after the commit
+
+
+def test_trigger_neighbours_exclude_the_skill_under_test(tmp_path):
+    home = tmp_path / "home"
+    for name in ("skill-skill", "other-skill", "renamed-copy"):
+        d = home / ".claude" / "skills" / name
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(f"---\nname: {'skill-skill' if name == 'renamed-copy' else name}\n---\n")
+    (home / ".claude" / "skills" / "not-a-skill").mkdir()
+    found = triggers.default_neighbors(ROOT / "skill-skill", home=home)
+    assert [p.name for p in found] == ["other-skill", "renamed-copy", "skill-skill"]
+    assert [p.name for p in triggers.usable_neighbors(found, ROOT / "skill-skill")] == ["other-skill"]
+
+
+def test_trigger_runs_started_in_the_same_second_get_their_own_folders(tmp_path):
+    """Two trigger runs started together once shared a folder, and the second died on mkdir unseen."""
+    first, second = (triggers.new_run_dir(tmp_path, "20261203T075504Z") for _ in range(2))
+    assert first.name == "20261203T075504Z" and second.name == "20261203T075504Z-2"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [first.name, second.name]   # earlier sorts first
+
+
+def test_trigger_runner_choice_and_only_filter():
+    """Item 12: plugin eval only where it works; claude -p for fixtures, neighbours, or a CLI without --trust-plugin."""
+    q = [{"query": "Fix my SKILL.md", "split": "dev", "should_trigger": True},
+         {"query": "Refactor utils.py", "split": "holdout", "should_trigger": False, "fixture": "evals/files/x"}]
+    assert [x["query"] for x in triggers.select(q, only=["skill.md"])] == ["Fix my SKILL.md"]
+    assert [x["query"] for x in triggers.select(q, split="holdout")] == ["Refactor utils.py"]
+    assert triggers.choose_runner("auto", q[:1], [], lambda: True) == "plugin-eval"
+    assert triggers.choose_runner("auto", q[:1], [], lambda: False) == "claude-p"      # 2.1.241: no --trust-plugin
+    assert triggers.choose_runner("auto", q, [], lambda: True) == "claude-p"           # a fixture
+    assert triggers.choose_runner("auto", q[:1], [Path("n")], lambda: True) == "claude-p"
+    assert triggers.choose_runner("plugin-eval", q, [], lambda: False) == "plugin-eval"
+
+
+def test_trigger_scores_misses_by_subtype_and_tops_up():
+    """Items 7 and 8: misses are read by result subtype; missed, changed and targeted queries get 5 runs."""
+    pos = {"query": "make a skill", "should_trigger": True}
+    runs = [{"fired": True, "first_skill_call": 1, "subtype": "success", "cost_usd": 0.1},
+            {"fired": False, "first_skill_call": None, "subtype": "success", "cost_usd": 0.2},
+            {"fired": False, "first_skill_call": None, "subtype": "error_max_budget_usd", "cost_usd": 0.5},
+            {"skipped": "cost ceiling reached"}]
+    row = triggers.score(pos, runs)
+    assert row["runs"] == 3 and row["fired"] == 1 and row["correct"] is False
+    assert row["unwanted_by_subtype"] == {"error_max_budget_usd": 1, "success": 1} and row["first_skill_calls"] == [1]
+    one_ok = triggers.score(pos, runs[:1])
+    assert not triggers.needs_top_up(pos, one_ok, {}, [], 5)                       # passed, unchanged, untargeted
+    assert triggers.needs_top_up(pos, one_ok, {"make a skill": False}, [], 5)      # changed since the last round
+    assert triggers.needs_top_up(pos, one_ok, {}, ["MAKE A"], 5)                   # target of the edit
+    assert triggers.needs_top_up(pos, triggers.score(pos, runs[1:2]), {}, [], 5)  # missed
+    assert not triggers.needs_top_up(pos, triggers.score(pos, runs[1:2]), {}, [], 0)
+    neg = {"query": "install a skill", "should_trigger": False}
+    assert triggers.score(neg, runs[:1])["correct"] is False and triggers.score(neg, runs[1:3])["correct"] is True
+
+
+def test_records_table_shows_unmeasured_as_na_never_zero(tmp_path):
+    """Item 17 and R8."""
+    recs = [{"timestamp": "2026-12-01T10:00:00+00:00", "condition": "C round 1",
+             "skill": {"name": "a", "version": "0.1.0", "content_sha256": "f" * 64, "git": {"commit": "abcdef12", "dirty": True}},
+             "params": {"model": "m", "runs_per_case": "1"}, "metrics": {"pass_rate": 0.75, "cost_usd": 1.234},
+             "unavailable": ["trigger_accuracy"]},
+            {"timestamp": "2026-12-02T10:00:00+00:00", "condition": "triggers", "skill": {"name": "b"},
+             "params": {}, "metrics": {"trigger_accuracy": 0.0}}]
+    p = tmp_path / "records.jsonl"
+    p.write_text("\n".join(json.dumps(r) for r in recs), encoding="utf-8")
+    md = records_table.table(records_table.load(p), ["pass_rate", "trigger_accuracy", "cost_usd"]).splitlines()
+    assert md[2] == "| 2026-12-01 | 0.1.0 | C round 1 | abcdef1+dirty | ffffffffffff | m | 1 | 0.75 | n/a | 1.23 |"
+    assert md[3].endswith("| n/a | 0 | n/a |")                                   # a measured 0 stays 0
+    assert len(records_table.table(records_table.load(p), ["pass_rate"], skill="a").splitlines()) == 3

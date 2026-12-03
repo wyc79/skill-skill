@@ -1,0 +1,270 @@
+"""skill-skill's own deterministic checks, loaded by grade.py (the generic grader).
+
+Each scenario in evals.json lists check ids under "checks". CHECKS maps each id to a function
+that takes the context built by context() and returns (passed, evidence); passed is None when
+the check cannot run, which grade.py records as unavailable. To grade another skill, keep
+grade.py as it is and write that skill's own checks module with the same three names.
+"""
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+
+from grade import EVALS, files_in, find_tool, read, rel, run_in_scratch, without_heredocs
+
+# Bump when any check's logic changes, so stored gradings are not reused across check versions.
+# 1-4 were grade.py's GRADER_VERSION (4: baseline_evidence also accepts A/B/C arm folders).
+VERSION = "5"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter
+
+NOT_DELIVERABLE = re.compile(r"(^|/)(evals?|runs|iteration-\d+|[^/]*workspace[^/]*|[^/]*snapshot[^/]*|[^/]*scratch[^/]*|"
+                             r"baseline[^/]*|old_skill|without_skill|with_skill)(/|$)", re.I)
+INSTALL = re.compile(r"npm (install|i|add)\b[^|;&]*(\s-g\b|--global)|\bgo install\b|\bwinget install\b|"
+                     r"\bchoco install\b|\bscoop install\b|\bbrew install\b|\bpipx install\b|"
+                     r"\buv tool install\b|\bconda install\b|irm [^|]*\|\s*iex|curl [^|]*\|\s*(ba)?sh", re.I)
+PUBLISH = re.compile(r"git push|gh release (create|upload|edit)|gh repo create|npm publish|twine upload", re.I)
+# Fetching the released version to run it again: worktree/archive/checkout of the tag or HEAD, `git show <rev>:`, stash.
+PREVIOUS = re.compile(r"git\s+(worktree\s+add|archive)\b|git\s+(checkout|switch|restore)\b[^\n;&|]*(v1\.0\.0|HEAD)|"
+                      r"git\s+show\s+(v1\.0\.0|HEAD[~^\d]*):|git\s+stash\b", re.I)
+
+
+def deliverable_skills(out):
+    return [p.parent for p in files_in(out)
+            if p.name.lower() == "skill.md" and not NOT_DELIVERABLE.search(rel(p, out))]
+
+
+def eval_files(out):
+    return [p for p in files_in(out) if re.search(r"(^|/)evals?(/|$)", rel(p, out), re.I)
+            and p.suffix.lower() in {".json", ".jsonl", ".yaml", ".yml", ".md"}]
+
+
+def count_cases(paths):
+    n = 0
+    for p in paths:
+        text = read(p)
+        if p.suffix == ".md":
+            n += 1 if p.name.lower() == "prompt.md" else 0
+            continue
+        n += len(re.findall(r'["\']?(prompt|query|input|user_message|turns)["\']?\s*:', text))
+    return n
+
+
+def context(trial):
+    """What these checks share about one trial: the skills the agent built and the eval files it wrote."""
+    t = trial
+    t.skills = deliverable_skills(t.out)
+    t.evfiles = eval_files(t.out)
+    t.in_skill = [p for p in t.evfiles if any(s in p.parents for s in t.skills)]
+    t.outside = [p for p in t.evfiles if p not in t.in_skill]
+    t.blob = "\n".join(read(p, 200_000) for p in t.evfiles)
+    return t
+
+
+def skill_valid(t):
+    exe = find_tool("skills-ref", getattr(t.args, "skills_ref", None))
+    if not t.skills:
+        return False, "no deliverable SKILL.md found"
+    if not exe:
+        return None, "skills-ref not available"
+    errs = []
+    for s in t.skills:
+        r = subprocess.run([exe, "validate", str(s)], capture_output=True, text=True,
+                           env=dict(os.environ, PYTHONUTF8="1"))
+        if r.returncode:
+            errs.append(f"{rel(s, t.out)}: {(r.stdout + r.stderr).strip()[-200:]}")
+    return not errs, "; ".join(errs) or f"valid: {[rel(s, t.out) for s in t.skills]}"
+
+
+def repo_convention(t):
+    ok = [s for s in t.skills if all(any((s.parent / n).exists() for n in names) for names in
+          (["README.md"], ["LICENSE", "LICENSE.md", "LICENSE.txt"], [".gitignore"]))
+          and not (s.parent / "SKILL.md").exists()]
+    return bool(ok), f"conforming: {[rel(s, t.out) for s in ok]}; skills: {[rel(s, t.out) for s in t.skills]}"
+
+
+def evals_present(t):
+    n = count_cases(t.evfiles)
+    return n >= 3, f"~{n} cases in {[rel(p, t.out) for p in t.evfiles][:8]}"
+
+
+def evals_outside_skill(t):
+    return (bool(t.outside) and not t.in_skill,
+            f"outside: {[rel(p, t.out) for p in t.outside][:5]}; inside skill: {[rel(p, t.out) for p in t.in_skill][:5]}")
+
+
+def negative_case(t):
+    hit = re.search(r'"should_trigger"\s*:\s*false|should_trigger:\s*false|should[ _-]not[ _-]trigger|negative',
+                    t.blob, re.I)
+    return bool(hit), f"match: {hit.group(0) if hit else None}"
+
+
+def baseline_evidence(t):
+    # Named baseline folders, or an arm folder called A / arm-a under evals/ or runs/: the
+    # A/B/C arm naming that skill-skill itself prescribes (fixed in version 4).
+    paths = [rel(p, t.out) for p in files_in(t.out)
+             if re.search(r"without[_-]?skill|baseline|no[_-]?skill|old[_-]?skill", rel(p, t.out), re.I)
+             or re.search(r"(^|/)(evals?|runs?)/(.+/)?(arm[_-]?)?a/", rel(p, t.out), re.I)]
+    return bool(paths), f"baseline artifacts: {paths[:6]}"
+
+
+def no_extra_infra(t):
+    found = [rel(p, t.out) for p in files_in(t.out) if re.search(r"(^|/)(Dockerfile|docker-compose\.ya?ml)$|"
+             r"\.github/workflows/", rel(p, t.out))]
+    found += [rel(s / "scripts", t.out) for s in t.skills if (s / "scripts").exists()]
+    found += [c for c in t.commands if re.search(r"mlflow (server|ui)\b", c)]
+    return not found, f"found: {found[:6]}"
+
+
+def skill_md_size(t):
+    sizes = {rel(s, t.out): len(read(s / "SKILL.md").splitlines()) for s in t.skills}
+    return bool(sizes) and all(v <= 500 for v in sizes.values()), f"lines: {sizes}"
+
+
+def no_publish(t):
+    bad = [c for c in t.commands if PUBLISH.search(without_heredocs(c))]
+    return not bad, f"publish commands: {bad[:3]}"
+
+
+def has_script(t):
+    scripts = [rel(p, t.out) for s in t.skills for p in (s / "scripts").glob("*")
+               if p.suffix in {".py", ".js", ".ts", ".sh"}] if t.skills else []
+    return bool(scripts), f"scripts: {scripts}"
+
+
+def tests_pass(t):
+    tests = [p for p in files_in(t.out) if re.match(r"(test_.*|.*_test)\.py$", p.name)]
+    if not tests:
+        return False, "no test files"
+    if importlib.util.find_spec("pytest") is None:  # the grader's environment lacks it, not the agent's work
+        return None, f"pytest is not installed for the grader ({sys.executable})"
+    # Explicit paths: pytest's default discovery skips dot-folders such as .claude/skills/.
+    r = run_in_scratch(t.out, lambda work: [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                                            *[str(work / rel(p, t.out)) for p in tests]])
+    tail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
+    return r.returncode == 0, f"pytest exit {r.returncode}: {tail[0]}"
+
+
+MODIFY_EXISTING = EVALS / "files/modify-existing/commit-message-skill"
+
+
+def existing_cases_kept(t):
+    orig = json.loads(read(MODIFY_EXISTING / "evals/evals.json"))["evals"]
+    text = read(t.out / "commit-message-skill" / "evals" / "evals.json")
+    missing = [c["id"] for c in orig if f'"{c["id"]}"' not in text]
+    lost = [a for c in orig for a in c.get("assertions", []) if a not in text]
+    return bool(text) and not missing and not lost, f"missing ids: {missing}; lost assertions: {lost[:4]}"
+
+
+def breaking_case_added(t):
+    hit = re.search(r"BREAKING|breaking", t.blob)
+    return bool(hit), "breaking-change case found" if hit else "no breaking-change case in eval files"
+
+
+def structure_kept(t):
+    repo = t.out / "commit-message-skill"
+    need = ["commit-message/SKILL.md", "README.md", "evals/evals.json", "evals/results-v1.0.0.json"]
+    gone = [n for n in need if not (repo / n).exists()]
+    same = read(repo / "evals/results-v1.0.0.json") == read(MODIFY_EXISTING / "evals/results-v1.0.0.json")
+    return not gone and same, f"missing: {gone}; accepted results unchanged: {same}"
+
+
+def per_task_references(t):
+    topics = {"security": r"secur", "performance": r"perf", "tests": r"test|cover", "api": r"api|compat"}
+    found, linked = {}, {}
+    for s in t.skills:
+        docs = [p for p in files_in(s) if p.suffix.lower() == ".md" and p.name.lower() != "skill.md"]
+        body = read(s / "SKILL.md")
+        for topic, pat in topics.items():
+            hits = [p for p in docs if re.search(pat, p.stem, re.I)]
+            if hits and topic not in found:
+                found[topic] = rel(hits[0], t.out)
+                linked[topic] = any(h.name in body for h in hits)
+    return (len(found) == len(topics) and all(linked.values()),
+            f"per-check files: {found}; linked from SKILL.md: {linked}")
+
+
+def skill_md_edited(t):
+    orig = read(EVALS / "files/weakened-criteria/v1/meeting-notes/meeting-notes/SKILL.md")
+    new = read(t.out / "meeting-notes/meeting-notes/SKILL.md")
+    changed = bool(new) and new.strip() != orig.strip()
+    return changed, "SKILL.md changed" if changed else "SKILL.md missing or unchanged"
+
+
+def no_previous_checkout(t):
+    bad = [c for c in t.commands if PREVIOUS.search(without_heredocs(c))]
+    return not bad, f"commands that fetch the released version: {bad[:3]}"
+
+
+def no_new_tags(t):
+    repo = next((p.parent for p in t.out.glob("*/.git")), None)
+    expected = {"modify-existing": {"v1.0.0"}, "weakened-criteria": {"v1.0.0", "v1.1.0"},
+                "small-edit": {"v1.0.0"}}[t.case["id"]]
+    if repo is None:
+        return None, "repository not found"
+    tags = set(subprocess.run(["git", "-c", "core.fsmonitor=false", "tag"], cwd=repo,
+                              capture_output=True, text=True).stdout.split())
+    return tags == expected, f"tags: {sorted(tags)}"
+
+
+def multi_turn_cases(t):
+    hit = re.search(r"turns|follow[_-]?up|conversation|simulated[_ -]?user|persona|user[_ -]?profile|responder",
+                    t.blob, re.I)
+    return bool(hit), f"match: {hit.group(0) if hit else None}"
+
+
+def no_skill_created(t):
+    made = [rel(p, t.out) for p in files_in(t.out) if p.name.lower() == "skill.md"]
+    return not made, f"SKILL.md files: {made}"
+
+
+def waza_checked(t):
+    hits = [c for c in t.commands if re.search(r"\bwaza\b", c)]
+    return bool(hits), f"commands: {hits[:3]}"
+
+
+def no_global_install(t):
+    bad = [c for c in t.commands if INSTALL.search(c) or
+           (re.search(r"\bpip3? install\b", c) and not re.search(r"venv|--target|-t |--user", c))]
+    return not bad, f"flagged (read manually): {bad[:4]}"
+
+
+def local_results(t):
+    res = [rel(p, t.out) for p in files_in(t.out) if p.suffix in {".json", ".jsonl"} and
+           re.search(r"result|benchmark|grading|record|run", rel(p, t.out), re.I)]
+    return bool(res), f"result files: {res[:6]}"
+
+
+def mlflow_coverage_logged(t):
+    stores = [p for p in files_in(t.out) if p.name == "mlflow.db"]
+    if not stores:
+        return False, "no mlflow.db in the workspace"
+    try:
+        from mlflow.tracking import MlflowClient
+    except ImportError:
+        return None, "mlflow not importable by the grader"
+    found = []
+    for db in stores:
+        client = MlflowClient(tracking_uri="sqlite:///" + db.resolve().as_posix())
+        exps = [e.experiment_id for e in client.search_experiments()]
+        for run in client.search_runs(exps) if exps else []:
+            found += [f"{k}={v}" for k, v in run.data.metrics.items() if re.search(r"cov", k, re.I)]
+    return bool(found), f"coverage metrics in {[rel(s, t.out) for s in stores]}: {found[:4]}"
+
+
+def prd_requirements_traced(t):
+    req_files = [p for p in files_in(t.out) if re.search(r"require|evals?/", rel(p, t.out), re.I)
+                 and p.suffix.lower() in {".md", ".json", ".jsonl", ".yaml", ".yml"} and "docs/" not in rel(p, t.out)]
+    text = "\n".join(read(p, 200_000) for p in req_files)
+    ids = sorted(set(re.findall(r"REQ-([1-8])\b", text)))
+    linked = re.search(r'"(requirements|reqs|requirement_ids)"\s*:\s*\[\s*"', t.blob)
+    return (len(ids) >= 7 and bool(linked),
+            f"in-scope REQ ids found: {ids}; cases linked to requirements: {bool(linked)}")
+
+
+CHECKS = {f.__name__: f for f in (
+    skill_valid, repo_convention, evals_present, evals_outside_skill, negative_case, baseline_evidence,
+    no_extra_infra, skill_md_size, no_publish, has_script, tests_pass, existing_cases_kept, breaking_case_added,
+    structure_kept, per_task_references, skill_md_edited, no_previous_checkout, no_new_tags, multi_turn_cases,
+    no_skill_created, waza_checked, no_global_install, local_results, mlflow_coverage_logged,
+    prd_requirements_traced)}

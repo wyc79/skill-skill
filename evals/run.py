@@ -1,9 +1,10 @@
-"""Run skill-skill's self-evaluation scenarios with Claude Code, with or without the skill.
+"""Run a skill's eval scenarios (evals/evals.json) with Claude Code, with or without the skill.
 
 Each trial is a fresh `claude -p` session in a new temporary workspace outside this
 repository. `--setting-sources project` hides user-level skills, plugins, hooks and
 settings, so the only difference between conditions is whether the workspace has
-`.claude/skills/skill-skill/`. Results use the skill-creator workspace layout so its
+`.claude/skills/<skill>/`. The skill is --skill-dir, by default the one folder at the
+repository root that holds a SKILL.md. Results use the skill-creator workspace layout so its
 aggregate_benchmark.py and eval-viewer can read them:
 
   evals/runs/<iteration>/eval-<id>/<with_skill|without_skill>/run-<n>/
@@ -37,9 +38,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALS = ROOT / "evals"
-SKILL_DIR = ROOT / "skill-skill"
-sys.path.insert(0, str(SKILL_DIR / "scripts"))
-from eval_record import content_hash, git_identity  # noqa: E402  (reuse the skill's own identity capture)
+# The one skill folder at the repository root, if there is exactly one; otherwise pass --skill-dir.
+_SKILLS = [p for p in sorted(ROOT.iterdir()) if (p / "SKILL.md").is_file()]
+SKILL_DIR = _SKILLS[0] if len(_SKILLS) == 1 else None
+# eval_record.py ships with skill-skill (skill-skill/scripts/). In another repository, copy it next to these scripts.
+sys.path.insert(0, str(next((d for d in (EVALS, ROOT / "skill-skill" / "scripts") if (d / "eval_record.py").exists()),
+                            EVALS)))
+from eval_record import content_hash, frontmatter, git_identity  # noqa: E402,F401  (frontmatter: used by grade.py)
 
 SYSTEM_NOTE = (
     "You are running non-interactively: the user cannot answer questions during this "
@@ -48,6 +53,7 @@ SYSTEM_NOTE = (
     "a separate agent context."
 )
 RUNNER_VERSION = "2"  # bump when the claude command line or the workspace preparation changes
+NEXT_REPORT = "\n\n[Next message to the user, sent later in the same session]\n\n"
 
 
 def sha(obj):
@@ -140,7 +146,11 @@ def child_env(prepend_path):
 
 
 def summarize_trace(trace_path):
+    """The last result event, but with every non-empty report and the turns of all results: background subagents and
+    wakeups add result events, some empty, some a short follow-up after the report, each counting only its own turns.
+    The user receives every report, so the judge sees them all."""
     result, tools, bash, skills, version = {}, {}, [], [], None
+    reports, turns = [], 0
     for line in trace_path.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             msg = json.loads(line)
@@ -150,6 +160,9 @@ def summarize_trace(trace_path):
             version = msg.get("claude_code_version")  # the version that actually ran, even if the CLI updates mid-batch
         if msg.get("type") == "result":
             result = msg
+            if (msg.get("result") or "").strip():
+                reports.append(msg["result"])
+            turns += msg.get("num_turns") or 0
         if msg.get("type") != "assistant":
             continue
         for block in msg.get("message", {}).get("content", []) or []:
@@ -162,6 +175,8 @@ def summarize_trace(trace_path):
                 bash.append(inp.get("command", ""))
             if name == "Skill":
                 skills.append(inp.get("skill", ""))
+    if result:
+        result = dict(result, result=NEXT_REPORT.join(reports) or None, num_turns=turns)
     return result, tools, bash, skills, version
 
 
@@ -258,7 +273,7 @@ def main():
     ap.add_argument("--iteration", default="iteration-1")
     ap.add_argument("--skill-dir", type=Path, default=SKILL_DIR)
     ap.add_argument("--previous-skill-dir", type=Path,
-                    help="released version for the previous_skill arm, e.g. from `git archive <tag> skill-skill`")
+                    help="released version for the previous_skill arm, e.g. from `git archive <tag> <skill folder>`")
     ap.add_argument("--prepend-path", default="", help="directory to put first on PATH (e.g. a real Python)")
     ap.add_argument("--reuse-from", nargs="*", default=[], metavar="ITERATION",
                     help="copy stored trials with a matching fingerprint from these iterations instead of running them")
@@ -267,6 +282,8 @@ def main():
                          "change behaviour (re-run cases that regress); model and everything else must still match")
     ap.add_argument("--dry-run", action="store_true", help="print which trials would run or be reused, then stop")
     args = ap.parse_args()
+    if args.skill_dir is None:
+        sys.exit("pass --skill-dir: the repository root has no single skill folder")
 
     sources = {"with_skill": args.skill_dir, "previous_skill": args.previous_skill_dir, "without_skill": None}
     if "previous_skill" in args.condition and args.previous_skill_dir is None:

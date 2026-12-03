@@ -1,0 +1,10 @@
+# The grader's own environment: grade.py runs project commands and skills-ref from here.
+#   python -m venv .venv && .venv/bin/pip install -r evals/grader-requirements.txt   (Windows: .venv\Scripts\pip)
+# skills-ref comes from Git, pinned to the commit last used here. The PyPI package skills-ref 0.1.1 is
+# older and installs a binary called agentskills instead.
+skills-ref @ git+https://github.com/agentskills/agentskills@83021e2be457a9b6679148719c1f6074f0ad975e#subdirectory=skills-ref
+pytest
+scipy
+# mlflow: coverage-tracking's mlflow_coverage_logged check reads the agent's MLflow store. Without it that
+# check is unavailable and the scenario scores 5 checks instead of 6. Pinned to the version the agents ran.
+mlflow==3.14.0
