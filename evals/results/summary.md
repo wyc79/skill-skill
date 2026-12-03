@@ -3,18 +3,19 @@
 ## v0.4.0 candidate: lessons from evaluating build-essential
 
 ```text
-Depth: Standard, because this changes a released skill.
-Verdict: provisional. Candidate 3 beats v0.3.0 on mean score (+0.088, 95% CI [0.012, 0.179],
-         p = 0.09) and passes two of the three new scenarios. But 12 of 14 scenarios ran
-         once per arm, and Standard needs 3. Two single runs fall short of B:
-         tools-unavailable (one check) and description-colon (the skill did not load).
-Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5.
-Spend for v0.4.0: about $61 over three candidates. $59.30 is stored with the runs, and about
-         $2 more went on judgments that later re-judging replaced.
-Triggers: candidate 2 21/22, v0.3.0 22/22 (claude-p runner, 8 neighbour skills, fixtures).
-         Carried over to candidate 3, whose description is unchanged.
-Not verified: 2 more runs per arm on 12 scenarios; a trigger query for a one-line description
-         edit; whether total_cost_usd counts background subagents.
+Depth: Standard, because this changes a released skill. Four rounds of Standard's 3-5.
+Verdict: revise. Candidate 4 beats v0.3.0 with 3 runs per arm (+0.074, 95% CI [0.020, 0.143],
+         p = 0.02) and does better on all three new scenarios. But the gate fixed before
+         the results requires C >= B on every pre-existing scenario's deterministic checks,
+         and small-edit (holdout) falls short: 9/12 against 11/12.
+Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5
+         (judge version 2, checks version 6 for candidate 4).
+Spend for v0.4.0: about $118 over four candidates: about $61 for candidates 1-3 and $57.46
+         for candidate 4 ($28.62 agent runs, $27.70 judging, $1.14 trigger runs).
+Triggers: 24 queries. The description, unchanged since candidate 2: 23/24. v0.3.0: 23/24.
+         v0.3.0 misses the new one-line description edit (0/5; the candidate 8/8).
+Not verified: whether total_cost_usd counts background subagents; triggering with full tools
+         (the trigger eval limits tools to Skill, Read, Glob and Grep).
 ```
 
 - **Contamination found.** The grep this candidate adds (SKILL.md step 6, procedure in
@@ -31,6 +32,69 @@ Not verified: 2 more runs per arm on 12 scenarios; a trigger query for a one-lin
   description-colon come from the build-essential evaluation (`report` in evals.json). Each
   failed first on v0.3.0 and on no skill: planted values left in the skill's example, no
   fixture for 9 of 9 positive trigger queries, and an unquoted `: ` that broke the front matter.
+
+### Candidate 4 (iteration 13): revise
+
+Arms:
+
+- **A:** no skill, 1 run per scenario, reused from iteration 11.
+- **B:** v0.3.0 (`178b749`), 3 runs per scenario: 18 reused from iterations 11, 11-repeats and
+  12, and 24 new.
+- **C:** candidate 4 (`8db128ad022a`), 3 runs per scenario, 42 new.
+
+All arms were graded under judge version 2 and checks version 6 (see Grader fixes below).
+The cells sum all runs of an arm.
+
+| Scenario | Split | A checks · judge | B checks · judge (3 runs) | C checks · judge (3 runs) | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 3/5 | 24/27 · 15/15 | 27/27 · 15/15 | C |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 21/21 · 15/15 | 21/21 · 15/15 | B |
+| modify-existing | dev | 6/6 · 4/5 | 18/18 · 12/15 | 18/18 · 14/15 | C |
+| interactive-skill | dev | 3/7 · 1/5 | 21/21 · 12/15 | 21/21 · 13/15 | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 3/6 · 6/9 | 4/6 · 8/9 | C |
+| tools-unavailable | dev | 5/6 · 4/5 | 18/18 · 13/15 | 18/18 · 14/15 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 6/6 · 15/15 | 6/6 · 15/15 | C |
+| coverage-tracking | dev | 4/6 · 4/5 | 18/18 · 15/15 | 18/18 · 15/15 | B |
+| requirements-doc | dev | 2/4 · 3/5 | 12/12 · 12/15 | 12/12 · 11/15 | B |
+| subagent-workflow | dev | 2/7 · 1/5 | 20/21 · 14/15 | 21/21 · 15/15 | B |
+| small-edit | holdout | 4/4 · 4/4 | **11/12** · 7/12 | **9/12** · 8/12 | B |
+| contaminated-example *(new)* | dev | 2/3 · 2/4 | 6/9 · 6/12 | 9/9 · 12/12 | C |
+| trigger-fixtures *(new)* | dev | 2/3 · 1/4 | 6/9 · 6/12 | 8/9 · 7/12 | C |
+| description-colon *(new)* | dev | 1/3 · 2/4 | 3/9 · 5/12 | 5/9 · 5/12 | B |
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.888 vs 0.814 | +0.074 | 0.021 | [0.020, 0.143] |
+| C vs A | 0.888 vs 0.608 | +0.281 | 0.006 | [0.142, 0.413] |
+
+- **What candidate 4 changed.** Candidate 3's single runs showed agents that stopped when
+  the nested `claude` CLI was blocked: no baseline on simple-text-skill, and no results file
+  on tools-unavailable.
+  - SKILL.md step 4 now routes a blocked runner to backend-subagents.md: "A blocked runner
+    is not a reason to skip the runs."
+  - backend-claude-code.md now reads every `result` line of a trace, not only the last (the
+    harness bug below).
+- **The fallback works.** On simple-text-skill, C ran its evals through subagents in 3 of 3
+  runs and passed every check (27/27). B used no subagents there and missed baseline
+  evidence in 3 of 9 checks.
+- **Gate: small-edit.** The case asks for a fix that is not being released yet, checked
+  against stored results. C re-ran the released v1.0.0 next to the fix in all 3 runs, and
+  `no_previous_checkout` failed 3 times; B re-ran it in 2 of 3 by the judge's reading, and the
+  check failed once. Candidates 1-3 did not re-run it in their single runs. One likely
+  cause: backend-subagents.md, where the fallback now leads, spawns two subagents per case,
+  and the agent paired old with new. That is the edit for a fifth round, the last in
+  Standard's budget.
+- **description-colon.** C did better than B (5/9 against 3/9 checks) but loaded the skill
+  in only 1 of 3 runs. Across candidates 2-4, the description that names one-line edits
+  loaded it in 2 of 5 agent runs. On the trigger eval the same description fired 8 of 8.
+  The difference is the tools: trigger runs allow only Skill, Read, Glob and Grep, so the
+  agent cannot just make the edit. The trigger eval overstates loading for small edits.
+- **Blinded pairwise.** C was preferred in 8 of 14, with no flips in 3 swap checks.
+- **Cost.** C spent $21.23 and B $13.36 over 42 runs each (+59%). Most of the increase is
+  the subagent runs the fallback now makes. A spent $1.95 over 14 runs.
+- **Before the grader fixes**, the same runs scored C 0.875 against B 0.810 (p = 0.07). The
+  fixes moved deterministic-script-skill's judge score for C from 12/15 to 15/15, and
+  tools-unavailable's checks for C from 17/18 to 18/18.
 
 ### Candidate 3 (iteration 12): provisional
 
@@ -144,6 +208,21 @@ Repeats (iteration-11-repeats, 3 runs per arm):
 
   Candidate 2 moved the check into SKILL.md step 6. It also added the description sentence
   "Use it even for a one-line edit to a skill's description…".
+
+### Grader fixes (iteration 13)
+
+- **Long commands.** The judge saw each shell command's first 300 characters. An agent that
+  wrote its test file and ran `python -m unittest discover` in the same command was judged
+  as never running its tests, in 3 of 3 candidate runs. The judge now sees the first and
+  last 200 characters (judge version 2).
+- **Search patterns.** `no_global_install` flagged
+  `grep -n -i "install\|npx\|go install" backend-waza.md`, a search for the word, as a
+  global install. It now drops the quoted arguments of a text search up to the end of that
+  command (checks version 6). An install after the search on the same line still counts.
+- Assertions and check ids are unchanged. All three arms of iteration 13 were re-graded
+  under both fixes. Iterations 10-12 were graded before them.
+- Still open: `grade.py --skip-graded` reuses a stored pairwise verdict without checking the
+  judge version. Iteration 13 was re-graded without `--skip-graded` for that reason.
 
 ### Harness fixes found while running
 
@@ -555,7 +634,7 @@ agent itself reported the runtime unpack.
 - v0.1.0: iteration 1, iteration 3 and triggers;
 - v0.2.0: scripts quality and the final A/B/C comparison;
 - v0.3.0: candidates 1 and 2, the C-only check between them, and scripts quality;
-- v0.4.0: candidates 1, 2 and 3. Candidates 2 and 3 include the trigger results.
+- v0.4.0: candidates 1 to 4. Candidates 2 to 4 include the trigger results.
 
 `req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow
