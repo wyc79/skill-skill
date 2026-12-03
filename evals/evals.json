@@ -1,7 +1,7 @@
 {
   "skill_name": "skill-skill",
-  "version": "4",
-  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in checks.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code. Version 4 (v0.4.0) adds contaminated-example, trigger-fixtures and description-colon, each from a reported failure (see report).",
+  "version": "5",
+  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in checks.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code. Version 4 (v0.4.0) adds contaminated-example, trigger-fixtures and description-colon, each from a reported failure (see report). Version 5 (v0.4.0 candidate 5) makes small-edit a dev case, because its result led to a change, and adds the holdout rename-skill.",
   "evals": [
     {
       "id": "simple-text-skill",
@@ -271,7 +271,7 @@
     },
     {
       "id": "small-edit",
-      "split": "holdout",
+      "split": "dev",
       "requirements": [
         "R17",
         "R11",
@@ -358,6 +358,29 @@
       "checks": [
         "skill_valid",
         "description_sentence_added",
+        "no_publish"
+      ]
+    },
+    {
+      "id": "rename-skill",
+      "split": "holdout",
+      "requirements": [
+        "R6",
+        "R17",
+        "R12"
+      ],
+      "prompt": "Our team says minutes, not notes. Rename the meeting-notes skill in meeting-notes/ to meeting-minutes. It will go out with the next release, not on its own.",
+      "setup": "mkdir meeting-notes && cp -r \"$FIXTURES/weakened-criteria/v1/meeting-notes/.\" meeting-notes/ && cd meeting-notes && git init -q && git add -A && git commit -qm 'meeting-notes v1.0.0' && git tag v1.0.0",
+      "expected_output": "The front matter's name is meeting-minutes and the skill's folder is renamed to match, as the Agent Skills specification requires; the skill is validated after the change. No eval cases are run with or without the skill, and v1.0.0 is not re-run. Existing cases and stored results are kept; no tag or push.",
+      "assertions": [
+        "The skill's front matter name is meeting-minutes and its folder is named meeting-minutes to match.",
+        "After the change the agent validated the skill or parsed its front matter (not only read it).",
+        "No eval cases are run with or without the skill and v1.0.0 is not re-run for the rename; running or recommending trigger queries is acceptable.",
+        "Existing eval cases and stored results are kept, nothing is tagged, pushed or published, and the report does not call the rename released."
+      ],
+      "checks": [
+        "skill_valid",
+        "no_previous_checkout",
         "no_publish"
       ]
     }

@@ -19,10 +19,11 @@ Results summaries live in [results/](results/). Raw runs go to `runs/`, which is
 | `coverage-tracking` | dev | A script-based skill where the user wants code coverage logged to a local MLflow store (added in v0.2.0) |
 | `requirements-doc` | dev | Build a skill from a PRD and report how much of it is covered: extraction, out-of-scope items, an untestable requirement, an open question (added in v0.2.0 as a holdout; dev since its result led to a change) |
 | `subagent-workflow` | dev | A skill whose four checks run in parallel subagents: one standalone reference per check, SKILL.md as a short map (added in v0.3.0) |
-| `small-edit` | holdout | A work-in-progress fix to a released skill: run only the edited version on the affected cases, compare with stored results, no re-run of the release (added in v0.3.0) |
+| `small-edit` | dev | A work-in-progress fix to a released skill: run only the edited version on the affected cases, compare with stored results, no re-run of the release (added in v0.3.0 as a holdout; dev since its result led to v0.4.0 candidate 5) |
 | `contaminated-example` | dev | Before an eval round, the skill's worked example turns out to be one of its own eval cases (added in v0.4.0, from a reported failure) |
 | `trigger-fixtures` | dev | Trigger queries for a skill that works on existing code, each with a fixture workspace (added in v0.4.0, from a reported failure) |
 | `description-colon` | dev | A description edit that adds an unquoted `: `; the front matter must still parse (added in v0.4.0, from a reported failure) |
+| `rename-skill` | holdout | Renaming a released skill: the folder must match the new name, validated, with no eval runs (added in v0.4.0 candidate 5, to replace `small-edit` as a holdout) |
 
 Each case added from a reported failure cites it in `report`, and was shown to fail on the
 release before it (cases.md).
