@@ -17,6 +17,17 @@ Each step below says what must happen, and links a reference that explains how. 
 reference when you do the step. To hand a step to a subagent, give it that reference's
 path and the step's inputs, not this file.
 
+## How much of this to use
+
+Decide this first, from the request. Many requests need only part of the workflow.
+
+| Request | Do | Skip |
+|---|---|---|
+| An edit to the front matter only (description, name, metadata) | Make the edit and validate (step 5). If the description changed, run the trigger eval (step 6). | New cases and agent runs |
+| A fix not being released yet, or a check between release candidates | Run only the edited version, on the cases the change can affect, and compare with the stored results (steps 6–8). | The baseline, the last release and pairwise judging |
+| A release candidate | Steps 3–9 at the chosen depth. | |
+| A new skill, or whether a skill helps or should be kept | Every step, from 0. | |
+
 ## Depth
 
 | Depth | Use when | Requires |
@@ -102,8 +113,7 @@ Build the skill only if the user insists after hearing why.
 
 - **Check for contamination first.** Before each round, grep the skill for every name, ID
   and answer planted in the eval cases and fixtures. Replace any example that reuses one.
-- **Between release candidates:** run only the current version, only on the cases an edit
-  can affect, with no pairwise judging.
+- **Between release candidates:** as in *How much of this to use*.
 - **For a release candidate:** run all cases with the depth's repeats, and compare with the
   last release.
 - **Reuse** stored runs whose fingerprint matches.

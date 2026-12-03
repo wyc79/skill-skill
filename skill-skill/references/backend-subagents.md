@@ -6,7 +6,8 @@ same run layout.
 
 ## Subagent runs
 
-- **Spawning.** For each case, spawn two fresh subagents in the same turn:
+- **Spawning.** For each case, spawn a fresh subagent per arm, all in the same turn. Spawn
+  only the arms the request needs (SKILL.md, *How much of this to use*).
   - with the skill: "Read `<abs>/SKILL.md` and follow it. Task: `<prompt>`. Work only in
     `<ws>/eval-<id>/with_skill/outputs/`."
   - without the skill: "Task: `<prompt>`. Work only in
