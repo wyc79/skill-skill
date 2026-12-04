@@ -177,16 +177,24 @@ my-skill/
 ├── README.md
 ├── LICENSE
 ├── .gitignore
+├── .gitattributes     # shell scripts and hooks keep LF
+├── AGENTS.md          # what this is, the check, set-up once per clone, the workflow line
+├── CLAUDE.md          # @AGENTS.md, so Claude Code reads it
+├── tools/check.sh     # skills-ref on every skill folder, then the tests
+├── .githooks/pre-commit
+├── .github/workflows/check.yml
 ├── my-skill/          # the installable skill (more sibling folders for a family of skills)
 │   ├── SKILL.md
 │   ├── references/    # only if needed
 │   ├── scripts/       # only if needed
 │   └── assets/        # only if needed
+├── tests/             # unit tests for the scripts, if any
 └── evals/             # cases, trigger queries, accepted result summaries
 ```
 
-Evals live outside the skill folder because installers copy the whole folder. Existing
-repositories keep their structure.
+Evals live outside the skill folder because installers copy the whole folder. The check runs
+on every commit and in CI, so a broken front matter is caught even when the skill did not
+load for the edit. Existing repositories keep their structure; the check is proposed there.
 
 ## Evaluation and tracking
 

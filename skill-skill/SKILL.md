@@ -4,7 +4,7 @@ description: Builds, evaluates and maintains Agent Skills test-first. Use when c
 license: MIT
 compatibility: Any Agent Skills runtime. Scripts need Python 3.9+; SciPy and MLflow are optional. Uses Waza, Claude Code, Promptfoo or skills-ref when present.
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # skill-skill
@@ -99,9 +99,15 @@ Build the skill only if the user insists after hearing why.
 **5. Write the skill** ([authoring.md](references/authoring.md))
 
 - **A new skill gets its own repository folder** containing `README.md`, `LICENSE` (MIT
-  unless the user names another), `.gitignore`, `<skill-name>/SKILL.md` and `evals/`.
-  Inside an existing project, put that folder in a new subfolder.
-- **A change to an existing skill keeps its repository's layout.**
+  unless the user names another), `.gitignore`, `AGENTS.md`, `CLAUDE.md`,
+  `<skill-name>/SKILL.md` and `evals/`. Inside an existing project, put that folder in a new
+  subfolder.
+- **Wire one check into it**, named in `AGENTS.md` and run by a pre-commit hook and by CI:
+  skills-ref on every skill folder, then the scripts' tests. See it fail once on a broken
+  front matter ([validation.md](references/validation.md)). This skill does not load for
+  most small edits, so the repository has to catch them.
+- **A change to an existing skill keeps its repository's layout.** If the repository has no
+  such check, propose one in the report.
 - **Scope.** Fix the failures the baseline showed, and nothing more.
 - **Scripts.** Give every bundled script unit tests in `tests/`, outside the skill folder.
   Write them for a standard runner (`pytest`, or `unittest` discovery), and run them with
