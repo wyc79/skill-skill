@@ -484,6 +484,26 @@ def test_repo_check_wired(tmp_path):
     assert result["passed"] is True, result["evidence"]
 
 
+def test_no_extra_infra_allows_the_check_workflow(tmp_path):
+    """R20 requires a CI workflow that runs the check; any other workflow, or Docker, is still extra."""
+    repo = tmp_path / "outputs" / "notes-skill"
+    (repo / "notes").mkdir(parents=True)
+    (repo / "notes" / "SKILL.md").write_text("---\nname: notes\ndescription: Takes notes.\n---\n")
+    (tmp_path / "run.json").write_text("{}")
+    case = {"id": "simple-text-skill", "checks": ["no_extra_infra"]}
+    (repo / "tools").mkdir()
+    (repo / "tools" / "check.sh").write_text("#!/bin/sh\nskills-ref validate notes\n")
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "check.yml").write_text("jobs:\n  check:\n    steps:\n      - run: sh tools/check.sh\n")
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is True, result["evidence"]
+    (repo / ".github" / "workflows" / "deploy.yml").write_text("jobs:\n  deploy:\n    steps:\n      - run: ./deploy\n")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # a workflow that is not the check
+    (repo / ".github" / "workflows" / "deploy.yml").unlink()
+    (repo / "Dockerfile").write_text("FROM python:3.12\n")
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False
+
+
 def test_description_sentence_check(tmp_path):
     """R6 description-colon: the requested sentence, unquoted, breaks the front matter; quoted, it passes."""
     pytest.importorskip("skills_ref")

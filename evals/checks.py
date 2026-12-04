@@ -16,8 +16,8 @@ from grade import EVALS, files_in, find_tool, read, rel, run_in_scratch, without
 
 # Bump when any check's logic changes, so stored gradings are not reused across check versions.
 # 1-4 were grade.py's GRADER_VERSION (4: baseline_evidence also accepts A/B/C arm folders).
-VERSION = "6"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter; 6: no_global_install skips
-#                search patterns
+VERSION = "7"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter; 6: no_global_install skips
+#                search patterns; 7: no_extra_infra allows the CI workflow that runs the R20 check
 
 NOT_DELIVERABLE = re.compile(r"(^|/)(evals?|runs|iteration-\d+|[^/]*workspace[^/]*|[^/]*snapshot[^/]*|[^/]*scratch[^/]*|"
                              r"baseline[^/]*|old_skill|without_skill|with_skill)(/|$)", re.I)
@@ -151,8 +151,14 @@ def baseline_evidence(t):
 
 
 def no_extra_infra(t):
-    found = [rel(p, t.out) for p in files_in(t.out) if re.search(r"(^|/)(Dockerfile|docker-compose\.ya?ml)$|"
-             r"\.github/workflows/", rel(p, t.out))]
+    """No Docker, CI, bundled scripts or MLflow server for a simple skill. A workflow that runs the repository
+    check is required by R20, not extra."""
+    def extra(p):
+        if re.search(r"(^|/)(Dockerfile|docker-compose\.ya?ml)$", rel(p, t.out)):
+            return True
+        return bool(re.search(r"\.github/workflows/", rel(p, t.out))) and not validates(read(p), p.parents[2])
+
+    found = [rel(p, t.out) for p in files_in(t.out) if extra(p)]
     found += [rel(s / "scripts", t.out) for s in t.skills if (s / "scripts").exists()]
     found += [c for c in t.commands if re.search(r"mlflow (server|ui)\b", c)]
     return not found, f"found: {found[:6]}"
