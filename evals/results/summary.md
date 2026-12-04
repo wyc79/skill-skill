@@ -3,16 +3,23 @@
 ## v0.5.0 candidate: the repository runs the check
 
 ```text
-Depth: Standard, because this changes a released skill (v0.3.0). Round 1 of 3-5.
-Verdict: revise. Candidate 1 beats v0.3.0 (+0.116, 95% CI [0.067, 0.172], p = 0.002) and wires
-         the new repository check in 14 of 21 runs (v0.3.0: 0 of 21). But the gate requires
-         at least 2 of 3 on each of the 7 new-repository scenarios, and two have 1 of 3.
+Depth: Standard, because this changes a released skill (v0.3.0). Round 2 of 3-5.
+Verdict: release, if the owner accepts checks version 8. Candidate 2 beats v0.3.0 (+0.119,
+         95% CI [0.070, 0.177], p = 0.002) and no skill (+0.300, [0.178, 0.426], p = 0.003). It
+         wires the repository check in 19 of 21 runs (v0.3.0: 0 of 21), at least 2 of 3 on each
+         of the 7 new-repository scenarios, so all 5 gate clauses hold. Checks version 8 was
+         made after these results: it fixes a lookup bug that scored one wired hook as missing.
+         Under version 7, coverage-tracking has 1 of 3 and the verdict is revise.
 Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5
-         (judge version 2, checks version 7).
-Spend: $31.24 ($17.66 agent runs, $9.43 judging C and pairwise, $4.15 re-judging v0.3.0
-         and no skill on the 7 cases whose criteria changed).
+         (judge version 2, checks version 8).
+Spend for v0.5.0: $63.44 over two candidates: $31.24 for candidate 1, $32.20 for candidate 2
+         ($22.02 agent runs, $10.18 judging C and pairwise).
 Triggers: description unchanged since v0.4.0 candidate 2, not re-run: 23/24, v0.3.0 23/24.
-Not verified: CI in any generated repository (nothing is pushed).
+Still fails: small edits seldom load the skill (rename-skill 0 of 12 runs, description-colon
+         7 of 14 with this description), so where a repository has no check, nothing
+         catches a broken front matter.
+Not verified: CI in any generated repository (nothing is pushed); whether the check catches
+         breaks in later sessions.
 ```
 
 v0.4.0 stopped at candidate 5 (revise) and was not released. With the owner's agreement,
@@ -22,6 +29,75 @@ so the repositories it builds now run the validation themselves. Such a reposito
 on every skill folder, then the tests) run by a pre-commit hook and by CI. The pattern comes
 from build-essential (`AGENTS.md`, the import line, one check command), with the hook and CI
 added. skill-skill's own repository got the same files (red proof run; CI not run).
+
+### Candidate 2 (iteration 16): release, under checks version 8
+
+Arms:
+
+- **A:** no skill, 1 run per scenario, reused from iteration 15.
+- **B:** v0.3.0 (`178b749`), 3 runs per scenario, reused from iteration 15.
+- **C:** candidate 2 (`66f6c43f9eab`), 3 runs per scenario, 45 new.
+
+The edit moves the two rules that candidate 1's misses broke into SKILL.md step 5. First,
+`CLAUDE.md` holds only `@AGENTS.md`. Second, the check calls skills-ref installed in the
+repository's `.venv`, never a hand-written parser. If skills-ref cannot be installed, the
+check and CI still call it, and the report says the check did not run locally.
+
+| Scenario | Split | A checks · judge | B checks · judge (3 runs) | C checks · judge (3 runs) | C: R20 check | Pairwise C vs B |
+|---|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/10 · 4/5 | 24/30 · 15/15 | 30/30 · 15/15 | 3/3 | C |
+| deterministic-script-skill | dev | 4/8 · 3/5 | 21/24 · 15/15 | 23/24 · 15/15 | 3/3 | B |
+| modify-existing | dev | 6/6 · 4/5 | 18/18 · 12/15 | 18/18 · 12/15 |  | C |
+| interactive-skill | dev | 3/8 · 1/5 | 21/24 · 12/15 | 23/24 · 15/15 | 2/3 | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 3/6 · 6/9 | 3/6 · 7/9 |  | C |
+| tools-unavailable | dev | 5/7 · 4/5 | 18/21 · 13/15 | 21/21 · 13/15 | 3/3 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 6/6 · 15/15 | 6/6 · 15/15 |  | B |
+| coverage-tracking | dev | 4/7 · 4/5 | 18/21 · 15/15 | 19/21 · 15/15 | 2/3 | tie |
+| requirements-doc | dev | 2/5 · 2/5 | 12/15 · 12/15 | 15/15 · 12/15 | 3/3 | C |
+| subagent-workflow | dev | 2/8 · 1/5 | 20/24 · 14/15 | 24/24 · 15/15 | 3/3 | B |
+| small-edit | dev | 4/4 · 4/4 | 11/12 · 7/12 | 12/12 · 10/12 |  | C |
+| contaminated-example | dev | 2/3 · 2/4 | 6/9 · 6/12 | 9/9 · 11/12 |  | C |
+| trigger-fixtures | dev | 2/3 · 1/4 | 6/9 · 6/12 | 9/9 · 8/12 |  | C |
+| description-colon | dev | 1/3 · 2/4 | 3/9 · 5/12 | 7/9 · 7/12 |  | tie |
+| rename-skill | holdout | 3/3 · 3/4 | 9/9 · 9/12 | 9/9 · 9/12 |  | B |
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.901 vs 0.782 | +0.119 | 0.002 | [0.070, 0.177] |
+| C vs A | 0.901 vs 0.601 | +0.300 | 0.003 | [0.178, 0.426] |
+
+- **The gate.** All five clauses hold under checks version 8:
+  1. C's checks are at least B's on every scenario, and equal on four.
+  2. Every new-repository scenario has the R20 check in at least 2 of 3 runs, 19 of 21 in all.
+  3. The table above.
+  4. The description is unchanged.
+  5. C's checks + judge total is at or above B's on every scenario.
+- **Checks version 8, found in these results.** In coverage-tracking run 3, the skill's
+  repository is `env-check/`, inside the git work tree. Its hook runs
+  `"$(git rev-parse --show-toplevel)/env-check/check.sh"`, which calls skills-ref.
+  `repo_check_wired` looked for the named file only in the repository folder, and scored the
+  hook as missing. Version 8 also looks at the top of the git work tree, if that is inside
+  the outputs, and a test covers it. The criterion is unchanged.
+  - All arms of iterations 15 and 16 were re-checked. Iteration 15 does not change, and A
+    and B stay at 0.
+  - The fix came after the results and changes clause 2, so the verdict is given both ways
+    above.
+- **The 2 misses.**
+  - interactive-skill run 1 has `AGENTS.md` and `CLAUDE.md`, but no hook and no CI.
+  - coverage-tracking run 2 put the skill in the workspace's `.claude/skills/`, with no
+    repository files.
+  - No run replaced skills-ref with its own parser (candidate 1: 5), and none wrote a
+    `CLAUDE.md` that does not import `AGENTS.md` (candidate 1: 2).
+- **What the check does not see.** Of the 19 wired runs, 18 have a check that fails when
+  skills-ref is missing. In coverage-tracking run 3 it prints a warning and passes, so on a
+  machine without skills-ref, that hook validates nothing.
+- **description-colon** (reported, not gated). C 7/9 checks against B 3/9; the skill loaded
+  in 2 of 3 runs. rename-skill: loaded in 0 of 3, and C equals B.
+- **Blinded pairwise.** C was preferred in 9 of 15, with 2 ties (candidate 1: 8 of 15, 1 tie).
+- **Cost.** C spent $22.02 and B $13.59 over 45 runs each (+62%; candidate 1: +30%).
+  - Most of the rise from candidate 1 is in subagent-workflow (+$1.90) and requirements-doc
+    (+$0.86).
+  - Per-scenario cost varies from run to run: tools-unavailable fell by $0.69.
 
 ### Candidate 1 (iteration 15): revise
 
@@ -783,7 +859,7 @@ agent itself reported the runtime unpack.
 - v0.2.0: scripts quality and the final A/B/C comparison;
 - v0.3.0: candidates 1 and 2, the C-only check between them, and scripts quality;
 - v0.4.0: candidates 1 to 5. Candidates 2 to 5 include the trigger results; candidate 5 carries candidate 4's, as the description did not change.
-- v0.5.0: candidate 1.
+- v0.5.0: candidates 1 and 2.
 
 `req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow

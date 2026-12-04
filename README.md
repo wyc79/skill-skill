@@ -224,33 +224,37 @@ skill-skill was developed with its own method. The details are in [evals/](evals
   workspace for each query about existing code.
 
 The setup: Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5, December 2026,
-3 runs per scenario for B and C. Results for the v0.5.0 candidate (**revise** after round 1:
-it misses one gate criterion, below). v0.4.0 stopped at its fifth candidate and was not
-released; v0.5.0 carries it forward.
+3 runs per scenario for B and C. Results for the v0.5.0 candidate (round 2): it meets the
+release gate under checks version 8, below. v0.4.0 stopped at its fifth candidate and was
+not released; v0.5.0 carries it forward.
 
-| | A: no skill | B: v0.3.0 | C: v0.5.0 candidate 1 |
+| | A: no skill | B: v0.3.0 | C: v0.5.0 candidate 2 |
 |---|---|---|---|
 | Mean score (assertions passed), 15 scenarios | 60% | 78% | 90% |
-| Deterministic checks, 15 scenarios | | | above B on 12, equal on 3, below on none |
-| Repository check wired (AGENTS.md, CLAUDE.md, hook, CI), 7 scenarios | 0 of 7 runs | 0 of 21 | 14 of 21 |
-| Blinded pairwise: C preferred over B | | | 8 of 15, 1 tie |
-| Model spend | $2.02 (15 runs) | $13.59 (45 runs) | $17.66 (45 runs) |
+| Deterministic checks, 15 scenarios | | | above B on 11, equal on 4, below on none |
+| Repository check wired (AGENTS.md, CLAUDE.md, hook, CI), 7 scenarios | 0 of 7 runs | 0 of 21 | 19 of 21 |
+| Blinded pairwise: C preferred over B | | | 9 of 15, 2 ties |
+| Model spend | $2.02 (15 runs) | $13.59 (45 runs) | $22.02 (45 runs) |
 | Triggers, 24 queries | | 23/24 | 23/24 |
 
-- **C vs A.** C is better by +0.30 on mean score (Wilcoxon p = 0.002, 95% CI [0.18, 0.42]).
-- **C vs B.** C is better by +0.12 (p = 0.002, 95% CI [0.07, 0.17]).
-- **Why revise.** The gate requires the repository check in at least 2 of 3 runs on each of
-  the 7 scenarios that build a repository. Two have 1 of 3. Most misses replaced skills-ref
-  with a hand-written front-matter parser, because skills-ref was not installed where the
-  agent worked; two wrote a `CLAUDE.md` that does not import `AGENTS.md`.
+- **C vs A.** C is better by +0.30 on mean score (Wilcoxon p = 0.003, 95% CI [0.18, 0.43]).
+- **C vs B.** C is better by +0.12 (p = 0.002, 95% CI [0.07, 0.18]).
+- **The repository check.** Candidate 1 wired it in 14 of 21 runs. Most of its misses
+  replaced skills-ref with a hand-written parser, and two wrote a `CLAUDE.md` that does not
+  import `AGENTS.md`. Candidate 2 states both rules in SKILL.md and wires it in 19 of 21,
+  at least 2 of 3 on each scenario.
+- **Checks version 8.** One wired hook named its check script from the top of the git work
+  tree, and the grader looked for it elsewhere. Version 8 fixes that lookup. It was made after
+  the results, and under version 7 one scenario has 1 of 3, which would fail the gate.
 - **What v0.4.0 fixed.** On a fix not yet being released, C runs only the edited version and
   compares with stored results. It checks its own examples for answers planted in the eval
   cases, gives trigger queries about existing code a fixture, and falls back to subagent runs
   when the nested `claude` CLI is blocked.
 - **Triggers.** v0.3.0 misses the new one-line description edit (0/5; C 8/8). Both versions
   fire 5 of 10 runs on one holdout positive.
-- **Cost.** C costs about 30% more than B, mostly because it now falls back to subagent
-  runs when the nested `claude` CLI is blocked, instead of skipping the runs.
+- **Cost.** C costs about 60% more than B. Part of that is the subagent fallback, which runs
+  the cases instead of skipping them when the nested `claude` CLI is blocked. Part is the
+  repository check (candidate 1: +30%). Cost per scenario varies a lot from run to run.
 - **Runtime.** Claude Code 2.1.335 changed the runs (background subagents, wakeups, lower
   cost), so A and B were re-run on it. The v0.3.0 figures below, from 2.1.332, are not
   comparable with these.
@@ -301,12 +305,12 @@ Every iteration, the per-scenario numbers and every grader change are in
     v0.4.0 comparison include them. v0.4.0 replaces the examples and greps for planted values
     before each round.
 - **Loading on small edits.** For a one-line description edit with full tools, skill-skill
-  loaded in 3 of 8 runs with v0.4.0's description, and in 0 of 4 with v0.3.0's. For
-  renaming a skill it loaded in none of 6 runs, with either description. When it does not
+  loaded in 7 of 14 runs with the current description, and in 0 of 4 with v0.3.0's. For
+  renaming a skill it loaded in none of 12 runs, with either description. When it does not
   load, its validate-after-edit rule does not apply. The trigger eval shows 8 of 8, because
   it limits tools to Skill, Read, Glob and Grep, so the agent cannot make the edit itself.
-  A check that must follow every edit belongs in a hook or CI (for example, `skills-ref
-  validate` in pre-commit), as skill-skill's own step 1 says of rules that must always hold.
+  That is why the repositories skill-skill builds run `skills-ref validate` from a pre-commit
+  hook and CI. A repository without that check has nothing to catch the break.
 - **References are read only when the agent decides to.** The must-do items therefore stay in SKILL.md (see Lifecycle). Detail that lives only in a reference can still be skipped.
 - **Evaluation costs model spend.** Compared with simply writing the skill, it costs about 5–6× in our runs: about $1 for a simple new skill, $1–2 for changing a released one, and $2.4 when tools are missing and need workarounds. Mutation testing adds machine time (about 6 minutes for 187 mutants), not model spend.
 - **Skill-specific metrics.** The agent sometimes builds skill-specific checks into its grader without presenting them to the user as metrics to choose.
