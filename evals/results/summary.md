@@ -1,6 +1,86 @@
 # Self-evaluation results
 
-## v0.4.0 candidate: lessons from evaluating build-essential
+## v0.5.0 candidate: the repository runs the check
+
+```text
+Depth: Standard, because this changes a released skill (v0.3.0). Round 1 of 3-5.
+Verdict: revise. Candidate 1 beats v0.3.0 (+0.116, 95% CI [0.067, 0.172], p = 0.002) and wires
+         the new repository check in 14 of 21 runs (v0.3.0: 0 of 21). But the gate requires
+         at least 2 of 3 on each of the 7 new-repository scenarios, and two have 1 of 3.
+Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5
+         (judge version 2, checks version 7).
+Spend: $31.24 ($17.66 agent runs, $9.43 judging C and pairwise, $4.15 re-judging v0.3.0
+         and no skill on the 7 cases whose criteria changed).
+Triggers: description unchanged since v0.4.0 candidate 2, not re-run: 23/24, v0.3.0 23/24.
+Not verified: CI in any generated repository (nothing is pushed).
+```
+
+v0.4.0 stopped at candidate 5 (revise) and was not released. With the owner's agreement,
+v0.5.0 carries it forward and adds requirement R20. Most small edits don't load the skill,
+so the repositories it builds now run the validation themselves. Such a repository has an
+`AGENTS.md` naming one check, a `CLAUDE.md` holding `@AGENTS.md`, and the check (skills-ref
+on every skill folder, then the tests) run by a pre-commit hook and by CI. The pattern comes
+from build-essential (`AGENTS.md`, the import line, one check command), with the hook and CI
+added. skill-skill's own repository got the same files (red proof run; CI not run).
+
+### Candidate 1 (iteration 15): revise
+
+Arms:
+
+- **A:** no skill, 1 run per scenario, reused from iteration 14.
+- **B:** v0.3.0 (`178b749`), 3 runs per scenario, reused from iteration 14.
+- **C:** candidate 1 (`ba80f696b104`), 3 runs per scenario, 45 new.
+
+Eval set version 6 adds `repo_check_wired` to the 7 scenarios that build a new repository. A
+and B were re-graded on those 7 before the skill changed: 0 of 21 and 0 of 7. The
+results also brought out a conflict: `no_extra_infra` counted the CI workflow that R20
+requires. Checks version 7 fixes it, and all arms were re-checked; the gate verdict does not
+depend on it.
+
+| Scenario | Split | A checks · judge | B checks · judge (3 runs) | C checks · judge (3 runs) | C: R20 check | Pairwise C vs B |
+|---|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/10 · 4/5 | 24/30 · 15/15 | 29/30 · 15/15 | 3/3 | C |
+| deterministic-script-skill | dev | 4/8 · 3/5 | 21/24 · 15/15 | 22/24 · 15/15 | **1/3** | B |
+| modify-existing | dev | 6/6 · 4/5 | 18/18 · 12/15 | 18/18 · 13/15 |  | C |
+| interactive-skill | dev | 3/8 · 1/5 | 21/24 · 12/15 | 22/24 · 14/15 | **1/3** | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 3/6 · 6/9 | 4/6 · 7/9 |  | B |
+| tools-unavailable | dev | 5/7 · 4/5 | 18/21 · 13/15 | 20/21 · 15/15 | 2/3 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 6/6 · 15/15 | 6/6 · 15/15 |  | C |
+| coverage-tracking | dev | 4/7 · 4/5 | 18/21 · 15/15 | 19/21 · 15/15 | 2/3 | tie |
+| requirements-doc | dev | 2/5 · 2/5 | 12/15 · 12/15 | 14/15 · 12/15 | 2/3 | B |
+| subagent-workflow | dev | 2/8 · 1/5 | 20/24 · 14/15 | 24/24 · 15/15 | 3/3 | B |
+| small-edit | dev | 4/4 · 4/4 | 11/12 · 7/12 | 12/12 · 9/12 |  | C |
+| contaminated-example | dev | 2/3 · 2/4 | 6/9 · 6/12 | 9/9 · 10/12 |  | C |
+| trigger-fixtures | dev | 2/3 · 1/4 | 6/9 · 6/12 | 8/9 · 9/12 |  | C |
+| description-colon | dev | 1/3 · 2/4 | 3/9 · 5/12 | 7/9 · 8/12 |  | B |
+| rename-skill | holdout | 3/3 · 3/4 | 9/9 · 9/12 | 9/9 · 9/12 |  | B |
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.898 vs 0.782 | +0.116 | 0.002 | [0.067, 0.172] |
+| C vs A | 0.898 vs 0.601 | +0.296 | 0.002 | [0.177, 0.418] |
+
+- **The gate.** Clauses 1 (C >= B on every scenario's checks), 3 (mean score above B and A),
+  4 (triggers) and 5 (no scenario more than 2 below B) hold. Clause 2 does not:
+  deterministic-script-skill and interactive-skill wire the check in 1 of 3 runs.
+- **Why 7 of 21 runs miss R20.**
+  - 5 replace skills-ref with a hand-written front-matter parser: PyYAML, a regex, or line
+    splitting. Line splitting would accept the unquoted `: `, the break R20 is meant to catch.
+    skills-ref was not installed in the agent's workspace, so the agent wrote a check it could run.
+  - 2 write a `CLAUDE.md` that describes `AGENTS.md` instead of importing it. That rule is
+    in validation.md, not SKILL.md.
+  - 1 has no CI workflow.
+- **description-colon** (reported, not gated): C 7/9 checks against B 3/9. The skill loaded in
+  2 of 3 runs, and both parsed the front matter after the edit. Candidate 5 loaded it in 1 of
+  3 with the same description, so read this as noise in loading, not an effect of R20.
+- **small-edit.** The judge failed "the fix is checked by running the edited skill" in all 3
+  runs (candidate 5: 1 of 3). Each run made 3 or 4 subagent runs but saved no outputs, and
+  the judge sees shell commands, not subagent calls. That is partly a miss against step 4's
+  "save each arm's raw outputs" and partly a blind spot of the judge.
+- **Blinded pairwise.** C was preferred in 8 of 15, with 1 tie; candidate 5 had 12 of 15.
+- **Cost.** C spent $17.66 and B $13.59 over 45 runs each (+30%).
+
+## v0.4.0 candidate: lessons from evaluating build-essential (closed at candidate 5, not released)
 
 ```text
 Depth: Standard, because this changes a released skill. Five rounds, the whole of Standard's 3-5.
@@ -703,6 +783,7 @@ agent itself reported the runtime unpack.
 - v0.2.0: scripts quality and the final A/B/C comparison;
 - v0.3.0: candidates 1 and 2, the C-only check between them, and scripts quality;
 - v0.4.0: candidates 1 to 5. Candidates 2 to 5 include the trigger results; candidate 5 carries candidate 4's, as the description did not change.
+- v0.5.0: candidate 1.
 
 `req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow

@@ -224,32 +224,32 @@ skill-skill was developed with its own method. The details are in [evals/](evals
   workspace for each query about existing code.
 
 The setup: Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5, December 2026,
-3 runs per scenario for B and C. Results for the v0.4.0 candidate after five rounds
-(**revise**: it misses one gate criterion, below):
+3 runs per scenario for B and C. Results for the v0.5.0 candidate (**revise** after round 1:
+it misses one gate criterion, below). v0.4.0 stopped at its fifth candidate and was not
+released; v0.5.0 carries it forward.
 
-| | A: no skill | B: v0.3.0 | C: v0.4.0 candidate 5 |
+| | A: no skill | B: v0.3.0 | C: v0.5.0 candidate 1 |
 |---|---|---|---|
-| Mean score (assertions passed), 15 scenarios | 62% | 82% | 90% |
-| Deterministic checks, 12 pre-existing and holdout scenarios | | | above B on 3, equal on 9, below on none |
-| Three scenarios added for v0.4.0 | | 15/27 checks | 20/27 checks |
-| Blinded pairwise: C preferred over B | | | 12 of 15, 1 tie |
-| Model spend | $2.02 (15 runs) | $13.59 (45 runs) | $18.06 (45 runs) |
+| Mean score (assertions passed), 15 scenarios | 60% | 78% | 90% |
+| Deterministic checks, 15 scenarios | | | above B on 12, equal on 3, below on none |
+| Repository check wired (AGENTS.md, CLAUDE.md, hook, CI), 7 scenarios | 0 of 7 runs | 0 of 21 | 14 of 21 |
+| Blinded pairwise: C preferred over B | | | 8 of 15, 1 tie |
+| Model spend | $2.02 (15 runs) | $13.59 (45 runs) | $17.66 (45 runs) |
 | Triggers, 24 queries | | 23/24 | 23/24 |
 
-- **C vs A.** C is better by +0.28 on mean score (Wilcoxon p = 0.002, 95% CI [0.16, 0.39]).
-- **C vs B.** C is better by +0.08 (p = 0.007, 95% CI [0.03, 0.15]).
-- **Why revise.** The gate requires C to beat B on each scenario added for v0.4.0. On
-  description-colon, an unquoted `: ` added to a description breaks the front matter in
-  every run of every arm (C 3 of 3, B 3 of 3), so C is not better where it counts. The
-  skill loaded in 1 of those 3 runs, and that run checked the front matter by reading it.
-  This was the last round of the Standard budget.
-- **Fixed in round 5.** On a fix not yet being released (small-edit), C now runs only the
-  edited version and compares with stored results in 3 of 3 runs. Candidate 4 re-ran the
-  release in 3 of 3. SKILL.md now starts by deciding how much of the workflow a request
-  needs.
+- **C vs A.** C is better by +0.30 on mean score (Wilcoxon p = 0.002, 95% CI [0.18, 0.42]).
+- **C vs B.** C is better by +0.12 (p = 0.002, 95% CI [0.07, 0.17]).
+- **Why revise.** The gate requires the repository check in at least 2 of 3 runs on each of
+  the 7 scenarios that build a repository. Two have 1 of 3. Most misses replaced skills-ref
+  with a hand-written front-matter parser, because skills-ref was not installed where the
+  agent worked; two wrote a `CLAUDE.md` that does not import `AGENTS.md`.
+- **What v0.4.0 fixed.** On a fix not yet being released, C runs only the edited version and
+  compares with stored results. It checks its own examples for answers planted in the eval
+  cases, gives trigger queries about existing code a fixture, and falls back to subagent runs
+  when the nested `claude` CLI is blocked.
 - **Triggers.** v0.3.0 misses the new one-line description edit (0/5; C 8/8). Both versions
   fire 5 of 10 runs on one holdout positive.
-- **Cost.** C costs about 33% more than B, mostly because it now falls back to subagent
+- **Cost.** C costs about 30% more than B, mostly because it now falls back to subagent
   runs when the nested `claude` CLI is blocked, instead of skipping the runs.
 - **Runtime.** Claude Code 2.1.335 changed the runs (background subagents, wakeups, lower
   cost), so A and B were re-run on it. The v0.3.0 figures below, from 2.1.332, are not
