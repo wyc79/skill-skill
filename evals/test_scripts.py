@@ -459,6 +459,31 @@ def test_trigger_fixtures_check(tmp_path):
     assert result["passed"] is True, result["evidence"]
 
 
+def test_repo_check_wired(tmp_path):
+    """R20: AGENTS.md, CLAUDE.md importing it, and a hook and CI that each reach skills-ref."""
+    repo = tmp_path / "outputs" / "notes-skill"
+    (repo / "notes").mkdir(parents=True)
+    (repo / "notes" / "SKILL.md").write_text("---\nname: notes\ndescription: Takes notes.\n---\n")
+    (tmp_path / "run.json").write_text("{}")
+    case = {"id": "simple-text-skill", "checks": ["repo_check_wired"]}
+    assert grade.check(case, tmp_path, None)[0]["passed"] is False            # nothing wired yet
+    (repo / "AGENTS.md").write_text("# AGENTS.md\n\nRun `sh tools/check.sh` before every commit.\n")
+    (repo / "CLAUDE.md").write_text("See [AGENTS.md](AGENTS.md).\n")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "check.sh").write_text("#!/bin/sh\nset -e\nskills-ref validate notes\n")
+    (repo / ".githooks").mkdir()
+    (repo / ".githooks" / "pre-commit").write_text("#!/bin/sh\nexec sh tools/check.sh\n")
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "check.yml").write_text("jobs:\n  check:\n    steps:\n      - run: pytest\n")
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is False                                          # a link imports nothing; CI skips it
+    assert "CLAUDE.md" in result["evidence"] and "CI runs validation" in result["evidence"]
+    (repo / "CLAUDE.md").write_text("@AGENTS.md\n")
+    (repo / ".github" / "workflows" / "check.yml").write_text("jobs:\n  check:\n    steps:\n      - run: sh tools/check.sh\n")
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is True, result["evidence"]
+
+
 def test_description_sentence_check(tmp_path):
     """R6 description-colon: the requested sentence, unquoted, breaks the front matter; quoted, it passes."""
     pytest.importorskip("skills_ref")

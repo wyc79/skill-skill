@@ -110,6 +110,8 @@ version were checked against commit 4e7da7a (`fingerprint_backfilled` in their `
    longer exists. The checks:
    - `skills-ref` validation;
    - repository layout;
+   - `AGENTS.md`, a `CLAUDE.md` importing it, and a pre-commit hook and CI that run skills-ref
+     (R20, from eval set version 6);
    - eval files present;
    - `pytest` on generated tests;
    - git tags unchanged;

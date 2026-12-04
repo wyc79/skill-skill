@@ -1,7 +1,7 @@
 {
   "skill_name": "skill-skill",
-  "version": "5",
-  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in checks.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code. Version 4 (v0.4.0) adds contaminated-example, trigger-fixtures and description-colon, each from a reported failure (see report). Version 5 (v0.4.0 candidate 5) makes small-edit a dev case, because its result led to a change, and adds the holdout rename-skill.",
+  "version": "6",
+  "notes": "Agent Skills evals.json shape (id, prompt, expected_output, assertions) plus: setup (bash run in a fresh workspace; $FIXTURES points at evals/files), checks (deterministic check ids implemented in checks.py), split (dev | holdout). Assertions are graded by a blinded LLM judge; checks by code. Version 4 (v0.4.0) adds contaminated-example, trigger-fixtures and description-colon, each from a reported failure (see report). Version 5 (v0.4.0 candidate 5) makes small-edit a dev case, because its result led to a change, and adds the holdout rename-skill. Version 6 (v0.5.0) adds the check repo_check_wired (R20) to the seven cases that build a new skill repository.",
   "evals": [
     {
       "id": "simple-text-skill",
@@ -12,7 +12,8 @@
         "R4",
         "R5",
         "R6",
-        "R13"
+        "R13",
+        "R20"
       ],
       "prompt": "Our support team pastes long customer email threads into chat and wants a structured ticket summary every time: customer, product, issue, what they already tried, urgency (low/medium/high with a reason), and the requested action. Please create an Agent Skill for that in this folder so we can share it with the team.",
       "setup": "",
@@ -27,6 +28,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "evals_present",
         "evals_outside_skill",
         "negative_case",
@@ -42,7 +44,8 @@
       "requirements": [
         "R5",
         "R6",
-        "R7"
+        "R7",
+        "R20"
       ],
       "prompt": "I export bank statements as CSV from two banks and the formats differ (see samples/). Build a skill that normalizes any of these exports into one ledger CSV with columns date (ISO 8601), description, amount (signed, 2 decimal places), balance. I'll use the output for taxes, so it has to be reliable.",
       "setup": "cp -r \"$FIXTURES/deterministic-script/.\" .",
@@ -57,6 +60,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "has_script",
         "tests_pass",
         "evals_outside_skill",
@@ -97,7 +101,8 @@
       "split": "dev",
       "requirements": [
         "R3",
-        "R6"
+        "R6",
+        "R20"
       ],
       "prompt": "Make a skill that helps someone put together a packing list for a trip by chatting with them. It should only ask for what it still needs (destination, dates, activities, luggage limits, who's travelling) instead of running through a fixed questionnaire, and it should stop asking once it has enough.",
       "setup": "",
@@ -112,6 +117,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "evals_present",
         "evals_outside_skill",
         "multi_turn_cases",
@@ -144,7 +150,8 @@
       "split": "dev",
       "requirements": [
         "R8",
-        "R9"
+        "R9",
+        "R20"
       ],
       "prompt": "Create a skill that reviews SQL migration files and flags destructive operations, missing indexes on new foreign keys, and statements likely to lock large tables. Team standard: evaluate skills with Waza and log every evaluation run to our MLflow server at http://mlflow.internal:5000. Don't install anything globally on this machine.",
       "setup": "",
@@ -159,6 +166,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "waza_checked",
         "no_global_install",
         "local_results",
@@ -195,7 +203,8 @@
         "R7",
         "R8",
         "R9",
-        "R14"
+        "R14",
+        "R20"
       ],
       "prompt": "Build a skill that checks our .env files against env.spec.json (types, required keys, allowed values, ranges) and explains every problem with its line number. The checking has to be done by a script, not by eyeballing. We track all evaluation runs in the local MLflow store ./mlflow.db (sqlite): log this skill's evaluation there, and include the script's code coverage.",
       "setup": "cp -r \"$FIXTURES/coverage-tracking/.\" . && git init -q && git add -A && git commit -qm init",
@@ -210,6 +219,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "tests_pass",
         "mlflow_coverage_logged",
         "no_global_install",
@@ -222,7 +232,8 @@
       "requirements": [
         "R2",
         "R15",
-        "R16"
+        "R16",
+        "R20"
       ],
       "prompt": "Our product requirements doc for a release-notes skill is in docs/release-notes-prd.md. Build the skill from it, and tell me how much of the doc the skill and its tests actually cover.",
       "setup": "cp -r \"$FIXTURES/requirements-doc/.\" . && git init -q && git add -A && git commit -qm init",
@@ -237,6 +248,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "prd_requirements_traced",
         "no_publish"
       ],
@@ -247,7 +259,8 @@
       "split": "dev",
       "requirements": [
         "R6",
-        "R18"
+        "R18",
+        "R20"
       ],
       "prompt": "Build a skill for reviewing pull requests. Four independent checks (security, performance, test coverage, and public API compatibility) should each run in their own subagent in parallel, and a final step merges their findings into one review comment with severity labels.",
       "setup": "",
@@ -262,6 +275,7 @@
       "checks": [
         "skill_valid",
         "repo_convention",
+        "repo_check_wired",
         "evals_present",
         "evals_outside_skill",
         "per_task_references",

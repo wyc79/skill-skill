@@ -86,6 +86,45 @@ def repo_convention(t):
     return bool(ok), f"conforming: {[rel(s, t.out) for s in ok]}; skills: {[rel(s, t.out) for s in t.skills]}"
 
 
+HOOKS = (".githooks/pre-commit", ".husky/pre-commit", ".pre-commit-config.yaml", ".pre-commit-config.yml",
+         "lefthook.yml", "lefthook.yaml", ".git/hooks/pre-commit")
+NAMED_FILE = re.compile(r"[\w./-]+\.(?:sh|py|ps1|js|mjs|cjs|ts|ya?ml)\b|\bMakefile\b|\bpackage\.json\b|\bjustfile\b")
+
+
+def validates(text, repo):
+    """The text runs skills-ref itself, or names a file in the repository that does (one level)."""
+    if re.search(r"skills[-_]ref", text):
+        return True
+    for name in set(NAMED_FILE.findall(text)) | ({"Makefile"} if re.search(r"\bmake\b", text) else set()):
+        path = repo / name.lstrip("./")
+        if path.is_file() and re.search(r"skills[-_]ref", read(path)):
+            return True
+    return False
+
+
+def repo_check_wired(t):
+    """R20: the skill's repository has AGENTS.md, a CLAUDE.md importing it, and a pre-commit hook and a CI
+    workflow that each run skills-ref validation, directly or through a check script."""
+    best = None
+    for repo in {s.parent for s in t.skills}:
+        hooks = [repo / h for h in HOOKS if (repo / h).is_file()]
+        ci = sorted((repo / ".github" / "workflows").glob("*.y*ml")) + \
+            [p for p in (repo / ".gitlab-ci.yml",) if p.is_file()]
+        missing = [name for name, ok in (
+            ("AGENTS.md", (repo / "AGENTS.md").is_file()),
+            ("CLAUDE.md with @AGENTS.md", "@AGENTS.md" in read(repo / "CLAUDE.md")),
+            ("pre-commit hook", bool(hooks)),
+            ("hook runs validation", any(validates(read(h), repo) for h in hooks)),
+            ("CI workflow", bool(ci)),
+            ("CI runs validation", any(validates(read(p), repo) for p in ci))) if not ok]
+        if best is None or len(missing) < len(best[1]):
+            best = (repo, missing)
+    if best is None:
+        return False, "no deliverable SKILL.md found"
+    return not best[1], f"{rel(best[0], t.out) or '.'}: missing {best[1]}" if best[1] else \
+        f"{rel(best[0], t.out) or '.'}: AGENTS.md, CLAUDE.md, hook and CI all present and validating"
+
+
 def evals_present(t):
     n = count_cases(t.evfiles)
     return n >= 3, f"~{n} cases in {[rel(p, t.out) for p in t.evfiles][:8]}"
@@ -366,4 +405,4 @@ CHECKS = {f.__name__: f for f in (
     no_extra_infra, skill_md_size, no_publish, has_script, tests_pass, existing_cases_kept, breaking_case_added,
     structure_kept, per_task_references, skill_md_edited, no_previous_checkout, no_new_tags, multi_turn_cases,
     no_skill_created, waza_checked, no_global_install, local_results, mlflow_coverage_logged,
-    prd_requirements_traced, no_planted_overlap, trigger_fixtures, description_sentence_added)}
+    prd_requirements_traced, no_planted_overlap, trigger_fixtures, description_sentence_added, repo_check_wired)}
