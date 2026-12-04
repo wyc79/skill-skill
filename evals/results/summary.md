@@ -1,15 +1,15 @@
 # Self-evaluation results
 
-## v0.5.0 candidate: the repository runs the check
+## v0.5.0: the repository runs the check (released, candidate 2)
 
 ```text
 Depth: Standard, because this changes a released skill (v0.3.0). Round 2 of 3-5.
-Verdict: release, if the owner accepts checks version 8. Candidate 2 beats v0.3.0 (+0.119,
-         95% CI [0.070, 0.177], p = 0.002) and no skill (+0.300, [0.178, 0.426], p = 0.003). It
-         wires the repository check in 19 of 21 runs (v0.3.0: 0 of 21), at least 2 of 3 on each
-         of the 7 new-repository scenarios, so all 5 gate clauses hold. Checks version 8 was
-         made after these results: it fixes a lookup bug that scored one wired hook as missing.
-         Under version 7, coverage-tracking has 1 of 3 and the verdict is revise.
+Verdict: release. Candidate 2 beats v0.3.0 (+0.119, 95% CI [0.070, 0.177], p = 0.002) and no
+         skill (+0.300, [0.178, 0.426], p = 0.003). It wires the repository check in 19 of 21
+         runs (v0.3.0: 0 of 21), at least 2 of 3 on each of the 7 new-repository scenarios, so
+         all 5 gate clauses hold. Checks version 8 was made after these results: it fixes a
+         lookup bug that scored one wired hook as missing. Under version 7, coverage-tracking
+         has 1 of 3 and the verdict is revise. The owner accepted version 8 (2026-12-03).
 Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5
          (judge version 2, checks version 8).
 Spend for v0.5.0: $63.44 over two candidates: $31.24 for candidate 1, $32.20 for candidate 2
@@ -30,7 +30,7 @@ on every skill folder, then the tests) run by a pre-commit hook and by CI. The p
 from build-essential (`AGENTS.md`, the import line, one check command), with the hook and CI
 added. skill-skill's own repository got the same files (red proof run; CI not run).
 
-### Candidate 2 (iteration 16): release, under checks version 8
+### Candidate 2 (iteration 16): release, under checks version 8, released as v0.5.0
 
 Arms:
 

@@ -224,11 +224,11 @@ skill-skill was developed with its own method. The details are in [evals/](evals
   workspace for each query about existing code.
 
 The setup: Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5, December 2026,
-3 runs per scenario for B and C. Results for the v0.5.0 candidate (round 2): it meets the
-release gate under checks version 8, below. v0.4.0 stopped at its fifth candidate and was
-not released; v0.5.0 carries it forward.
+3 runs per scenario for B and C. Results for v0.5.0, released from its second candidate,
+which met the release gate under checks version 8 (below). v0.4.0 stopped at its fifth
+candidate and was not released; v0.5.0 carries it forward.
 
-| | A: no skill | B: v0.3.0 | C: v0.5.0 candidate 2 |
+| | A: no skill | B: v0.3.0 | C: v0.5.0 |
 |---|---|---|---|
 | Mean score (assertions passed), 15 scenarios | 60% | 78% | 90% |
 | Deterministic checks, 15 scenarios | | | above B on 11, equal on 4, below on none |
