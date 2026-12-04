@@ -138,7 +138,7 @@ def test_record_merges_several_result_files(tmp_path):
 
 def test_record_logs_to_local_mlflow(tmp_path):
     pytest.importorskip("mlflow")
-    uri = (tmp_path / "mlflow.db").as_uri().replace("file:", "sqlite:", 1)
+    uri = "sqlite:///" + (tmp_path / "mlflow.db").as_posix()  # absolute on POSIX too (four slashes)
     (rec,) = run_record(tmp_path, "--metric", "pass_rate=0.5", "--mlflow", "--tracking-uri", uri)
     assert rec["mlflow"]["run_id"]
     import mlflow

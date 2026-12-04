@@ -28,7 +28,8 @@ so the repositories it builds now run the validation themselves. Such a reposito
 `AGENTS.md` naming one check, a `CLAUDE.md` holding `@AGENTS.md`, and the check (skills-ref
 on every skill folder, then the tests) run by a pre-commit hook and by CI. The pattern comes
 from build-essential (`AGENTS.md`, the import line, one check command), with the hook and CI
-added. skill-skill's own repository got the same files (red proof run; CI not run).
+added. skill-skill's own repository got the same files (red proof run). Its first CI run, on
+GitHub Actions with Linux, failed: a test built an MLflow URI that is absolute only on Windows.
 
 ### Candidate 2 (iteration 16): release, under checks version 8, released as v0.5.0
 
