@@ -33,8 +33,8 @@ Conditions: **A** `without_skill` (agent alone), **B** `previous_skill` (the las
 had been released. Holdout scenarios were not looked at while
 the skill was being written.
 
-There have been twelve iterations so far: 1–3 for v0.1.0, 4–6 for v0.2.0, 7–9 for v0.3.0 and
-10–12 for v0.4.0, plus `iteration-11-repeats` (the repeat runs for v0.4.0's candidate 2).
+There have been fourteen iterations so far: 1–3 for v0.1.0, 4–6 for v0.2.0, 7–9 for v0.3.0 and
+10–14 for v0.4.0, plus `iteration-11-repeats` (the repeat runs for v0.4.0's candidate 2).
 
 - **Revisions.** Each one came from a dev-scenario or trigger failure.
 - **Reuse.** Baseline and previous-release runs are reused when their fingerprint matches,
@@ -140,7 +140,7 @@ has not been tested here.
 
 ## Limits
 
-- **Sample size.** One trial per scenario per condition. Read the results as descriptive. With 7 paired scenarios no hypothesis test applies, and `compare.py` declines to run one.
+- **Sample size.** Up to v0.3.0, mostly one trial per scenario per condition; for v0.4.0, three for B and C and one for A, over 15 scenarios. Per-scenario cells are small samples, and the paired tests are across scenarios.
 - **Imperfect blinding.** Workflow vocabulary in the with-skill outputs ("baseline", "holdout") can hint at the condition.
 - **Judge model.** The judge is an LLM (opus) and is not calibrated against human labels.
 - **Runtime and model coverage.** Only one runtime (Claude Code) and one agent model (sonnet) are covered.

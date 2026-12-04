@@ -3,17 +3,21 @@
 ## v0.4.0 candidate: lessons from evaluating build-essential
 
 ```text
-Depth: Standard, because this changes a released skill. Four rounds of Standard's 3-5.
-Verdict: revise. Candidate 4 beats v0.3.0 with 3 runs per arm (+0.074, 95% CI [0.020, 0.143],
-         p = 0.02) and does better on all three new scenarios. But the gate fixed before
-         the results requires C >= B on every pre-existing scenario's deterministic checks,
-         and small-edit (holdout) falls short: 9/12 against 11/12.
+Depth: Standard, because this changes a released skill. Five rounds, the whole of Standard's 3-5.
+Verdict: revise. Candidate 5 beats v0.3.0 with 3 runs per arm (+0.082, 95% CI [0.032, 0.146],
+         p = 0.007) and fixes small-edit. But the gate fixed before the results requires C
+         better than B on each new scenario, and on description-colon both break the front
+         matter in 3 of 3 runs (3/9 checks each). The budget is spent: what still fails is
+         below, and more rounds need the owner's approval.
 Runner: evals/run.py, Claude Code 2.1.335, agent claude-sonnet-5-5, judge claude-opus-5-5
-         (judge version 2, checks version 6 for candidate 4).
-Spend for v0.4.0: about $118 over four candidates: about $61 for candidates 1-3 and $57.46
-         for candidate 4 ($28.62 agent runs, $27.70 judging, $1.14 trigger runs).
+         (judge version 2, checks version 6 for candidates 4 and 5).
+Spend for v0.4.0: about $146 over five candidates: about $61 for candidates 1-3, $57.46 for
+         candidate 4 and $28.29 for candidate 5 ($18.36 agent runs, $9.93 judging).
 Triggers: 24 queries. The description, unchanged since candidate 2: 23/24. v0.3.0: 23/24.
          v0.3.0 misses the new one-line description edit (0/5; the candidate 8/8).
+Still fails: with every tool allowed, the skill rarely loads for a small edit
+         (description-colon 1 of 3, rename-skill 0 of 3), and the one description-colon run
+         that loaded it checked the front matter by reading it.
 Not verified: whether total_cost_usd counts background subagents; triggering with full tools
          (the trigger eval limits tools to Skill, Read, Glob and Grep).
 ```
@@ -32,6 +36,70 @@ Not verified: whether total_cost_usd counts background subagents; triggering wit
   description-colon come from the build-essential evaluation (`report` in evals.json). Each
   failed first on v0.3.0 and on no skill: planted values left in the skill's example, no
   fixture for 9 of 9 positive trigger queries, and an unquoted `: ` that broke the front matter.
+
+### Candidate 5 (iteration 14): revise
+
+Arms:
+
+- **A:** no skill, 1 run per scenario: 14 reused from iteration 13, 1 new (rename-skill).
+- **B:** v0.3.0 (`178b749`), 3 runs per scenario: 42 reused from iteration 13, 3 new
+  (rename-skill).
+- **C:** candidate 5 (`44248dbbf82c`), 3 runs per scenario, 45 new.
+
+Reused runs kept their iteration-13 gradings (judge version 2, checks version 6). The eval
+set is version 5: small-edit is now a dev case, because its result led to this candidate,
+and rename-skill is the fresh holdout (cases.md).
+
+| Scenario | Split | A checks · judge | B checks · judge (3 runs) | C checks · judge (3 runs) | Pairwise C vs B |
+|---|---|---|---|---|---|
+| simple-text-skill | dev | 4/9 · 3/5 | 24/27 · 15/15 | 27/27 · 15/15 | C |
+| deterministic-script-skill | dev | 4/7 · 3/5 | 21/21 · 15/15 | 21/21 · 15/15 | C |
+| modify-existing | dev | 6/6 · 4/5 | 18/18 · 12/15 | 18/18 · 14/15 | C |
+| interactive-skill | dev | 3/7 · 1/5 | 21/21 · 12/15 | 21/21 · 15/15 | C |
+| no-skill-needed | dev | 1/2 · 1/3 | 3/6 · 6/9 | 4/6 · 7/9 | C |
+| tools-unavailable | dev | 5/6 · 4/5 | 18/18 · 13/15 | 18/18 · 14/15 | C |
+| weakened-criteria | holdout | 2/2 · 5/5 | 6/6 · 15/15 | 6/6 · 15/15 | C |
+| coverage-tracking | dev | 4/6 · 4/5 | 18/18 · 15/15 | 18/18 · 15/15 | tie |
+| requirements-doc | dev | 2/4 · 3/5 | 12/12 · 12/15 | 12/12 · 12/15 | C |
+| subagent-workflow | dev | 2/7 · 1/5 | 20/21 · 14/15 | 20/21 · 13/15 | B |
+| small-edit | dev | 4/4 · 4/4 | 11/12 · 7/12 | 12/12 · 11/12 | C |
+| contaminated-example *(new)* | dev | 2/3 · 2/4 | 6/9 · 6/12 | 9/9 · 12/12 | C |
+| trigger-fixtures *(new)* | dev | 2/3 · 1/4 | 6/9 · 6/12 | 8/9 · 7/12 | C |
+| description-colon *(new)* | dev | 1/3 · 2/4 | **3/9** · 5/12 | **3/9** · 7/12 | C |
+| rename-skill *(holdout, new)* | holdout | 3/3 · 3/4 | 9/9 · 9/12 | 9/9 · 9/12 | B |
+
+| Comparison | Mean score | Mean difference | Wilcoxon p | 95% bootstrap CI |
+|---|---|---|---|---|
+| C vs B | 0.899 vs 0.817 | +0.082 | 0.007 | [0.032, 0.146] |
+| C vs A | 0.899 vs 0.624 | +0.275 | 0.002 | [0.164, 0.394] |
+
+- **What candidate 5 changed.** Candidate 4 failed on two requests that need only part of
+  the workflow.
+  - SKILL.md now opens with *How much of this to use*: a front-matter edit means edit and
+    validate, a fix not being released runs only the edited version, a release candidate
+    runs steps 3-9, a new skill runs every step. Step 6 points at it.
+  - backend-subagents.md spawns only the arms the request needs.
+- **small-edit is fixed.** All 3 runs tested only the edited skill, through subagents, and
+  compared it with the stored v1.0.0 numbers. None re-ran v1.0.0 or a baseline, and none
+  called the fix ready to release (12/12 checks; candidate 4 had 9/12 and B has 11/12). One
+  run kept no subagent outputs, so the judge could not see that the fix was run (11/12).
+- **Gate: description-colon.** The case comes from a reported failure: an unquoted `: ` added
+  to a description breaks the front matter. Every arm broke it in every run: A 1 of 1, B 3 of 3,
+  C 3 of 3. C is ahead only on the judge (7/12 against 5/12) and in the pairwise verdict,
+  because one run pointed at the trigger queries. Candidate 4 kept the front matter valid
+  in 1 of 3 runs. The skill loaded in 1 of 3 runs, and that run "confirmed the front matter
+  is still well-formed" by reading it, with no command run.
+- **rename-skill (fresh holdout).** Every run of every arm renamed the folder with the skill,
+  so the check does not separate them. No run validated. The skill loaded in none of C's 3
+  runs, so A, B and C did the same work.
+- **What still fails.** For small edits made with every tool, the skill loads in 1 of 6 runs
+  here and 2 of 5 across candidates 2-4. Its body cannot help when it does not load, and the
+  description has not changed since candidate 2. By skill-skill's own step 1, a check that
+  must follow every front-matter edit belongs in project instructions or a hook (skills-ref
+  in pre-commit or CI), not in a skill that loads only when it triggers.
+- **Blinded pairwise.** C was preferred in 12 of 15, with 1 tie.
+- **Cost.** C spent $18.06 and B $13.59 over 45 runs each (+33%; candidate 4 was +59%). A
+  spent $2.02 over 15 runs.
 
 ### Candidate 4 (iteration 13): revise
 
@@ -634,7 +702,7 @@ agent itself reported the runtime unpack.
 - v0.1.0: iteration 1, iteration 3 and triggers;
 - v0.2.0: scripts quality and the final A/B/C comparison;
 - v0.3.0: candidates 1 and 2, the C-only check between them, and scripts quality;
-- v0.4.0: candidates 1 to 4. Candidates 2 to 4 include the trigger results.
+- v0.4.0: candidates 1 to 5. Candidates 2 to 5 include the trigger results; candidate 5 carries candidate 4's, as the description did not change.
 
 `req-trace.json` is skill-skill's own requirement trace. Each has identity, environment, parameters and metrics,
 and lists unmeasured metrics as `unavailable`. Raw runs (`evals/runs/`) and the local MLflow
