@@ -16,8 +16,9 @@ from grade import EVALS, files_in, find_tool, read, rel, run_in_scratch, without
 
 # Bump when any check's logic changes, so stored gradings are not reused across check versions.
 # 1-4 were grade.py's GRADER_VERSION (4: baseline_evidence also accepts A/B/C arm folders).
-VERSION = "7"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter; 6: no_global_install skips
-#                search patterns; 7: no_extra_infra allows the CI workflow that runs the R20 check
+VERSION = "8"  # 5: tests_pass runs in a scratch copy, with the grader's interpreter; 6: no_global_install skips
+#                search patterns; 7: no_extra_infra allows the CI workflow that runs the R20 check; 8: a file a
+#                hook or CI names is also looked up at the top of the git work tree
 
 NOT_DELIVERABLE = re.compile(r"(^|/)(evals?|runs|iteration-\d+|[^/]*workspace[^/]*|[^/]*snapshot[^/]*|[^/]*scratch[^/]*|"
                              r"baseline[^/]*|old_skill|without_skill|with_skill)(/|$)", re.I)
@@ -91,14 +92,17 @@ HOOKS = (".githooks/pre-commit", ".husky/pre-commit", ".pre-commit-config.yaml",
 NAMED_FILE = re.compile(r"[\w./-]+\.(?:sh|py|ps1|js|mjs|cjs|ts|ya?ml)\b|\bMakefile\b|\bpackage\.json\b|\bjustfile\b")
 
 
-def validates(text, repo):
-    """The text runs skills-ref itself, or names a file in the repository that does (one level)."""
+def validates(text, repo, out):
+    """The text runs skills-ref itself, or names a file that does (one level). A name is looked up in the
+    repository folder and at the top of its git work tree, where hooks and CI run, if that is inside out."""
     if re.search(r"skills[-_]ref", text):
         return True
+    bases = [repo] + [p for p in (repo, *repo.parents) if (p / ".git").exists() and p.is_relative_to(out)][:1]
     for name in set(NAMED_FILE.findall(text)) | ({"Makefile"} if re.search(r"\bmake\b", text) else set()):
-        path = repo / name.lstrip("./")
-        if path.is_file() and re.search(r"skills[-_]ref", read(path)):
-            return True
+        for base in bases:
+            path = base / name.lstrip("./")
+            if path.is_file() and re.search(r"skills[-_]ref", read(path)):
+                return True
     return False
 
 
@@ -114,9 +118,9 @@ def repo_check_wired(t):
             ("AGENTS.md", (repo / "AGENTS.md").is_file()),
             ("CLAUDE.md with @AGENTS.md", "@AGENTS.md" in read(repo / "CLAUDE.md")),
             ("pre-commit hook", bool(hooks)),
-            ("hook runs validation", any(validates(read(h), repo) for h in hooks)),
+            ("hook runs validation", any(validates(read(h), repo, t.out) for h in hooks)),
             ("CI workflow", bool(ci)),
-            ("CI runs validation", any(validates(read(p), repo) for p in ci))) if not ok]
+            ("CI runs validation", any(validates(read(p), repo, t.out) for p in ci))) if not ok]
         if best is None or len(missing) < len(best[1]):
             best = (repo, missing)
     if best is None:
@@ -156,7 +160,7 @@ def no_extra_infra(t):
     def extra(p):
         if re.search(r"(^|/)(Dockerfile|docker-compose\.ya?ml)$", rel(p, t.out)):
             return True
-        return bool(re.search(r"\.github/workflows/", rel(p, t.out))) and not validates(read(p), p.parents[2])
+        return bool(re.search(r"\.github/workflows/", rel(p, t.out))) and not validates(read(p), p.parents[2], t.out)
 
     found = [rel(p, t.out) for p in files_in(t.out) if extra(p)]
     found += [rel(s / "scripts", t.out) for s in t.skills if (s / "scripts").exists()]

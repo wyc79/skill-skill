@@ -484,6 +484,30 @@ def test_repo_check_wired(tmp_path):
     assert result["passed"] is True, result["evidence"]
 
 
+def test_repo_check_wired_resolves_names_from_the_git_top(tmp_path):
+    """A hook and CI run from the top of the git work tree, which can be above the skill's repository folder.
+    A work tree outside the outputs is not the agent's."""
+    out = tmp_path / "outputs"
+    repo = out / "env-check"
+    (repo / "env-check").mkdir(parents=True)
+    (repo / "env-check" / "SKILL.md").write_text("---\nname: env-check\ndescription: Checks .env files.\n---\n")
+    (tmp_path / "run.json").write_text("{}")
+    (repo / "AGENTS.md").write_text("# AGENTS.md\n\nRun `sh check.sh` before every commit.\n")
+    (repo / "CLAUDE.md").write_text("@AGENTS.md\n")
+    (repo / "check.sh").write_text("#!/bin/sh\nset -e\nskills-ref validate env-check\n")
+    (repo / ".githooks").mkdir()
+    (repo / ".githooks" / "pre-commit").write_text('#!/bin/sh\nexec sh "$(git rev-parse --show-toplevel)/env-check/check.sh"\n')
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "check.yml").write_text("jobs:\n  check:\n    steps:\n      - run: sh env-check/check.sh\n")
+    case = {"id": "coverage-tracking", "checks": ["repo_check_wired"]}
+    (tmp_path / ".git").mkdir()
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is False and "hook runs validation" in result["evidence"]
+    (out / ".git").mkdir()
+    result = grade.check(case, tmp_path, None)[0]
+    assert result["passed"] is True, result["evidence"]
+
+
 def test_no_extra_infra_allows_the_check_workflow(tmp_path):
     """R20 requires a CI workflow that runs the check; any other workflow, or Docker, is still extra."""
     repo = tmp_path / "outputs" / "notes-skill"

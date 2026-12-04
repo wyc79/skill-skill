@@ -98,7 +98,7 @@ gradings made before fingerprints existed are reused and marked `legacy`. Checks
 runs while keeping their judge verdicts. Judge version 2 (the judge sees both ends of a long
 command, where a test run often sits after the file it tests) and checks version 6
 (`no_global_install` ignores a search pattern such as `grep "go install"`) re-graded
-iteration 13 in full. Checks version 7 (`no_extra_infra` no longer counts the CI workflow that R20 requires) re-ran the checks of iteration 15 with `--checks-only`. Four v0.2.0 trials from iteration 6
+iteration 13 in full. Checks version 7 (`no_extra_infra` no longer counts the CI workflow that R20 requires) re-ran the checks of iteration 15 with `--checks-only`. Checks version 8 (a file that a hook or CI names is also looked up at the top of the git work tree, where they run) re-ran the checks of iterations 15 and 16 the same way. Four v0.2.0 trials from iteration 6
 had fingerprints added afterwards, after their case text, fixtures, skill hash and CLI
 version were checked against commit 4e7da7a (`fingerprint_backfilled` in their `run.json`).
 
