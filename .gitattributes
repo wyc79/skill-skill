@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Shell scripts and git hooks keep LF line endings, or sh fails on Windows checkouts
+*.sh text eol=lf
+.githooks/* text eol=lf
